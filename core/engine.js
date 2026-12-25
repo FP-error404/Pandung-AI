@@ -9,6 +9,7 @@ import { pickPrank } from "../skills/prank.js";
 
 import gaul from "../langs/id_gaul.js";
 import { detectSmalltalk, SMALLTALK } from "../skills/smalltalk.js";
+import { CHATTY_REPLIES, detectChatty } from "../skills/chatty.js";
 import { detectVault, runVault, getName, loadProfile, saveProfile } from "./profile-memory.js";
 import { hasCodePayload } from "../skills/coding.js";
 import { findMission, createMission, decideMission, resetMissions } from "./mission.js";
@@ -23,7 +24,7 @@ import { resetDraft } from "../workshop/sandbox.js";
 import { reportRemoval } from "./store.js";
 import { splitTasks, RUNNABLE, MAX_TASKS, COMMANDS, AND } from "./planner.js";
 import { detectTool, runTool, runItem } from "../tools/pocket.js";
-import { FACTS, findTopic } from "../skills/knowledge.js";
+import { composeAnswer, findAtlas, resetAtlas, FACTS, findTopic } from "../skills/knowledge.js";
 import { SUBJECTS } from "../academy/academy.js";
 import { resolveIntent } from "./intent.js";
 import { memory, remember, lastProblem, resetMemory } from "./memory.js";
@@ -115,6 +116,7 @@ export function getConversationState() {
 }
 
 export function resetConversationState() {
+  resetAtlas();
   state.totalMsg = 0;
   state.micin = 0;
   state.topikTerakhir = null;
@@ -224,8 +226,11 @@ function answer(intent, input, pack, voice, mode) {
       return { text: describeContext() };
     case "tool":
       return runTool(detectTool(input));
-    case "knowledge":
+    case "knowledge": {
+      const hit = !findTopic(input) && findAtlas(input, memory.turns.at(-1)?.intent);
+      if (hit) return { text: composeAnswer(hit, mode), entities: { topik: hit.concept.topic }, extras: { atlas: { konsep: hit.concept.id, skor: hit.score, detail: hit.depth } } };
       return { text: FACTS[findTopic(input)], entities: { topik: findTopic(input) } };
+    }
     case "workshop": {
       const example = /neon/i.test(input) ? "neon" : /counter/i.test(input) ? "counter" : /kartu/i.test(input) ? "kartu" : undefined;
       return { text: "Workshop gue buka. Ubah kodenya, terus pencet Run aman (atau Run interaktif buat yang butuh klik).", action: { type: "workshop", example } };
@@ -243,6 +248,10 @@ function answer(intent, input, pack, voice, mode) {
     case "smalltalk": {
       const kind = detectSmalltalk(input);
       return { text: chooseNoRepeat(SMALLTALK[pack.id][kind], `smalltalk:${kind}`) };
+    }
+    case "chatty": {
+      const chattyKind = detectChatty(input) ?? "gibberish";
+      return { text: chooseNoRepeat(CHATTY_REPLIES[pack.id]?.[chattyKind] ?? CHATTY_REPLIES.badung[chattyKind], `chatty:${chattyKind}`) };
     }
     case "recall": {
       const turn = lastProblem();
@@ -312,10 +321,10 @@ const SKILLS = {
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
   codeask: "needCode", problem: "needError", prank: "pickPrank", banter: "detectBanter", roasting: "roasting",
-  greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", fallback: "fallback",
+  greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", context: "describeContext"
 };
-const LABELS = { item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions]];
@@ -369,7 +378,7 @@ function runTask(original, pack, mode) {
     settle(input, result);
   }
   if (result.code && intent === "prank") result.code.preview = true;
-  return { ...result, intent, trace: makeTrace(original, input, intent, rule, SKILLS[intent], mode, memoryUsed, before) };
+  return { ...result, intent, trace: { ...makeTrace(original, input, intent, rule, rule === "ATLAS" ? "Knowledge Atlas" : SKILLS[intent], mode, memoryUsed, before), ...result.extras?.atlas } };
 }
 
 // null kalau pesan ini bukan jawaban atas pertanyaan yang tertunda.

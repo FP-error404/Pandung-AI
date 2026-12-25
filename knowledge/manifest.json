@@ -1,0 +1,11 @@
+{
+ "packs": [
+  {
+   "id": "science-core",
+   "name": "Sains Dasar",
+   "version": "1.0.0",
+   "file": "packs/science-core.json",
+   "category": "sains"
+  }
+ ]
+}

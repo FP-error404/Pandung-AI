@@ -3,10 +3,11 @@ import { isMathRequest, asksSteps } from "../skills/math.js";
 import { hasCodePayload } from "../skills/coding.js";
 import { detectBanter } from "../skills/banter.js";
 import { detectSmalltalk } from "../skills/smalltalk.js";
+import { detectChatty } from "../skills/chatty.js";
 import { findMission, isVagueMission, pendingMission } from "./mission.js";
 import { detectItem } from "./context.js";
 import { detectTool } from "../tools/pocket.js";
-import { findTopic } from "../skills/knowledge.js";
+import { findAtlas, findTopic } from "../skills/knowledge.js";
 import { detectVault } from "./profile-memory.js";
 
 const PRANK = /\b(prank|ngeprank|ngerjain|jailin|usil|tipuan lucu|fake error)\b/i;
@@ -37,7 +38,9 @@ const LEARN = /\b((mau|pengen|ingin) belajar|belajar .*dari nol|ajarin|ajari|kui
 
 export function resolveIntent(text, pack, focus, previousIntent) {
   const payload = hasCodePayload(text);
-  const smalltalk = detectSmalltalk(payload ? text.replace(CODE_STRING, "\"\"") : text);
+  const cleanText = payload ? text.replace(CODE_STRING, "\"\"") : text;
+  const smalltalk = detectSmalltalk(cleanText);
+  const chatty = payload ? null : detectChatty(text);
   if (smalltalk === "heavy") return ["smalltalk", "CRISIS"];
   if (!payload && detectTool(text)) return ["tool", "detectTool"];
   if (!payload && detectItem(text)) return ["item", "Context Resolver + daftar"];
@@ -45,8 +48,10 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (CONTEXT.test(text)) return ["context", "CONTEXT"];
   if (/^(batal(in)?|jalankan|gas) misi\b/i.test(text) || (/^(gas|jalankan)[\s!.]*$/i.test(text) && pendingMission())) return ["missionctl", "konfirmasi misi"];
   if (!payload && WORKSHOP.test(text) && !PRANK.test(text)) return ["workshop", "WORKSHOP"];
-  // Soal baru di pesan yang sama menang atas "jelasin hitungan sebelumnya".
+  // Math diperiksa sebelum coding/prank/knowledge/banter/smalltalk. Hanya soal yang benar-benar
+  // bisa dikenali solver yang lolos, sehingga angka biasa di kalimat tidak otomatis jadi math.
   if (!payload && asksSteps(text) && isMathRequest(text)) return ["math", "soal baru + langkah"];
+  if (!payload && isMathRequest(text)) return ["math", "isMathRequest"];
   if (EXPLAIN.test(text)) return ["explain", "EXPLAIN"];
   if (!payload && findTopic(text)) return ["knowledge", "FACTS"];
   if (!payload && detectVault(text)) return ["vault", "perintah Memory Vault"];
@@ -55,14 +60,16 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (PRANK.test(text)) return ["prank", "PRANK"];
   if (ROAST.test(text)) return ["roasting", "ROAST"];
   if (LEARN.test(text)) return ["learn", "LEARN"];
+  if (!payload && findAtlas(text, previousIntent)) return ["knowledge", "ATLAS"];
   if (focus.intent && isFollowUp(text)) return ["followup", "FOLLOW_WORDS + fokus"];
-  if (isMathRequest(text)) return ["math", "isMathRequest"];
   if (THANKS.test(text)) return ["thanks", "THANKS"];
-  if (GREETING.test(text)) return ["greeting", "GREETING"];
   if (IDENTITY.test(text)) return ["identity", "IDENTITY"];
   if (detectBanter(text, pack, previousIntent)) return ["banter", "detectBanter"];
   if (CODE_TOPIC.test(text) && (CODE_ACTION.test(text) || PROBLEM.test(text) || ASK.test(text))) return ["codeask", "CODE_TOPIC"];
   if (PROBLEM.test(text)) return ["problem", "PROBLEM"];
-  if (smalltalk) return ["smalltalk", `smalltalk:${smalltalk}`];
+  // Smalltalk bermakna tetap menang; tawa satu kata sengaja masuk lapisan chatty.
+  if (smalltalk && chatty !== "laugh") return ["smalltalk", `smalltalk:${smalltalk}`];
+  if (chatty) return ["chatty", `chatty:${chatty}`];
+  if (GREETING.test(text)) return ["greeting", "GREETING"];
   return ["fallback", "tidak ada aturan yang cocok"];
 }

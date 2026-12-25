@@ -168,3 +168,28 @@ Keterbatasan: tetap pencocokan pola. Kalimat di luar pola masuk fallback, dan pe
 - Parser: `x`/`×` di antara angka = kali, perkalian implisit `2(3+4)`, "cara ngerjain <soal baru>" menghitung soal baru.
 - `core/personality.js`: anti-ulang 5 terakhir, gaya jawaban hitungan, sadar pertanyaan berulang, auto-sass (badung/gaul, ada jeda).
 - Setelah sinyal krisis, candaan dimatikan sampai obrolan direset.
+
+## v6.3.2 — Math Wrapper + Chatty Layer
+
+- `skills/math.js`: sapaan/interjeksi di awal dan akhir pesan dibersihkan sebelum parsing tanpa mengubah variabel aljabar atau tanda faktorial/deret.
+- `core/intent.js`: soal matematika yang terdeteksi solver diprioritaskan sebelum coding, prank, knowledge, banter, dan smalltalk.
+- `skills/chatty.js`: callout, tawa singkat, dan gibberish punya balasan ringkas per mode bahasa dengan anti-repeat. Input berangka/operator dan pertanyaan yang jelas tidak diambil alih oleh deteksi gibberish.
+- Service worker memakai cache `pandung-v6.3.2` dan memasukkan `skills/chatty.js` ke precache offline.
+
+
+## v6.4.0 — Knowledge Atlas
+
+```
+knowledge/manifest.json    daftar pack (id, name, version, file, category)
+knowledge/packs/*.json     isi konsep
+core/knowledge.js          loader + cache
+skills/knowledge.js        pencarian + penyusun jawaban
+```
+
+**Format konsep:** `{ id, topic, subject, concept, aliases[], facts[], explanation: { simple, detailed }, related[], confidence }`
+
+**Menambah pack:** buat file di `knowledge/packs/`, daftarkan di `manifest.json`, tambahkan ke `FILES` di `service-worker.js`, naikkan versi cache, lalu jalankan `node tests/uji.mjs`. Tulis alias sebagai pertanyaan lengkap; `id` harus unik.
+
+**Offline & lazy load:** pack dibaca ke memori saat pengguna mulai mengetik, dan file-nya di-precache service worker (Cache API). Belum pakai localStorage/IndexedDB.
+
+**Batasan:** isi fakta berbahasa Indonesia di semua mode (yang berubah hanya pembuka/penutup). Pencarian memakai token berbobot IDF, alias, dan Levenshtein; belum BM25 penuh.

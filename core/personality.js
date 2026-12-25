@@ -8,6 +8,7 @@ export function resetPersonality() {
   outputs = []; lastKey = null; streak = 0; turn = 0; sassAt = -9; serious = false;
 }
 // Setelah sinyal krisis, tidak ada lagi candaan di obrolan ini.
+export const isSerious = () => serious;
 export const markSerious = () => { serious = true; };
 
 // Hindari 5 pilihan terakhir; kalau pilihannya sedikit, ambil yang paling lama tidak dipakai.

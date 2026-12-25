@@ -15,13 +15,36 @@ export const UNITS = { km: ["panjang", 1000], m: ["panjang", 1], meter: ["panjan
   hari: ["waktu", 86400], jam: ["waktu", 3600], menit: ["waktu", 60], detik: ["waktu", 1], liter: ["volume", 1000], l: ["volume", 1000], ml: ["volume", 1] };
 export const UNIT_PATTERN = Object.keys(UNITS).join("|");
 
+// Sapaan/interjeksi hanya dibuang di tepi kalimat agar kata di tengah soal tidak hilang.
+const EDGE_WRAPPERS = new Set([
+  "oy", "woi", "woy", "bre", "bos", "bang", "kak", "dong", "sih", "ya", "p", "tolong", "coba", "hitung", "bro"
+]);
+function stripMathWrappers(input) {
+  let text = String(input ?? "").trim();
+  let changed = true;
+  while (changed && text) {
+    changed = false;
+    const start = text.match(/^[\s,;:!?¿¡.]*([a-z]+)\b/i);
+    if (start && EDGE_WRAPPERS.has(start[1].toLowerCase())) {
+      text = text.slice(start[0].length).replace(/^[\s,;:!?¿¡.]+/, "").trim();
+      changed = true;
+    }
+    const end = text.match(/(?:^|\s)([a-z]+)[!?¿¡,;:]*\.?$/i);
+    if (end && EDGE_WRAPPERS.has(end[1].toLowerCase())) {
+      text = text.slice(0, end.index).replace(/[\s,;:]+$/, "").trim();
+      changed = true;
+    }
+  }
+  return text;
+}
+
 // Titik = pemisah ribuan (150.000), rb/jt dikalikan. Koma dibiarkan dulu karena bisa pemisah daftar.
 function prepare(input) {
-  return String(input ?? "").toLowerCase().slice(0, 240)
+  return stripMathWrappers(input).toLowerCase().slice(0, 240)
     .replace(/×/g, "*").replace(/÷/g, "/").replace(/\brp\.?\s*(?=\d)/g, "")
     .replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?!\.?\d)/g, (n) => n.replaceAll(".", ""))
     .replace(/(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|jt|juta)\b/g, (_, n, u) => String(round(Number(n.replace(",", ".")) * (u[0] === "j" ? 1e6 : 1e3))))
-    .replace(/\b(berapa hasil dari|hasil dari|berapa hasil|tolong hitung|hitung|kalkulasi|pandung|bro|bre|lur|dong|coba|tolong|gue|gua|deh|pengeluaran)\b/g, " ")
+    .replace(/\b(berapa hasil dari|hasil dari|berapa hasil|kalkulasi|pandung|bro|lur|gue|gua|deh|pengeluaran)\b/g, " ")
     .replace(/\s+/g, " ").replace(/^[\s,:]+/, "").trim();
 }
 const HOW = "(?:cara|langkah(?:-langkah)?)(?:\\s*(?:nge(?:rjain|rjakan|hitung)|ngitung|menghitung|hitung|kerjain|nyari|cari)(?:in)?)?(?:nya)?";

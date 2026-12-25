@@ -1,0 +1,288 @@
+{
+ "id": "science-core",
+ "concepts": [
+  {
+   "id": "science.sky_blue",
+   "topic": "hamburan_cahaya",
+   "subject": "sains",
+   "concept": "rayleigh_scattering",
+   "aliases": [
+    "kenapa langit biru",
+    "mengapa langit berwarna biru",
+    "kok langit biru"
+   ],
+   "facts": [
+    "Molekul udara menghamburkan cahaya biru (panjang gelombang pendek) jauh lebih kuat daripada merah.",
+    "Hamburan Rayleigh sebanding dengan 1/panjang gelombang pangkat 4."
+   ],
+   "explanation": {
+    "simple": "Cahaya biru dari matahari paling banyak disebar udara ke segala arah.",
+    "detailed": "Ungu bahkan tersebar lebih kuat, tapi porsinya di sinar matahari lebih sedikit dan mata kita lebih peka ke biru."
+   },
+   "related": [
+    "atmosfer",
+    "cahaya",
+    "panjang_gelombang"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.sea_salty",
+   "topic": "salinitas",
+   "subject": "sains",
+   "concept": "mineral_terlarut",
+   "aliases": [
+    "kenapa air laut asin",
+    "kenapa laut asin"
+   ],
+   "facts": [
+    "Garam laut berasal dari mineral batuan yang terbawa sungai dan dari aktivitas hidrotermal dasar laut.",
+    "Kadar garam laut rata-rata sekitar 3,5%."
+   ],
+   "explanation": {
+    "simple": "Mineral terus masuk ke laut, airnya menguap, garamnya tertinggal.",
+    "detailed": "Natrium terutama dari pelapukan batuan, klorida banyak dari gas vulkanik dan ventilasi dasar laut; keduanya menumpuk dalam waktu sangat lama."
+   },
+   "related": [
+    "salinitas",
+    "mineral_terlarut"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.photosynthesis",
+   "topic": "fotosintesis",
+   "subject": "sains",
+   "concept": "reaksi_cahaya",
+   "aliases": [
+    "apa itu fotosintesis",
+    "proses fotosintesis",
+    "gimana tumbuhan membuat makanan"
+   ],
+   "facts": [
+    "Tumbuhan memakai cahaya, karbon dioksida, dan air untuk membuat glukosa dan oksigen.",
+    "6CO2 + 6H2O + cahaya → C6H12O6 + 6O2."
+   ],
+   "explanation": {
+    "simple": "Tumbuhan memasak makanannya sendiri pakai cahaya.",
+    "detailed": "Di kloroplas, reaksi terang menghasilkan ATP, NADPH, dan oksigen; siklus Calvin memakainya untuk mengikat CO2 menjadi gula."
+   },
+   "related": [
+    "fotosintesis",
+    "reaksi_cahaya"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.gravity",
+   "topic": "gravitasi",
+   "subject": "sains",
+   "concept": "gaya_tarik_massa",
+   "aliases": [
+    "apa itu gravitasi",
+    "kenapa benda jatuh",
+    "kenapa ada gravitasi"
+   ],
+   "facts": [
+    "Gravitasi adalah tarikan antar benda yang punya massa.",
+    "Percepatan gravitasi di permukaan Bumi sekitar 9,8 m/s²."
+   ],
+   "explanation": {
+    "simple": "Bumi menarik benda ke arah pusatnya, makanya benda jatuh.",
+    "detailed": "Newton: gaya sebanding dengan hasil kali massa dan berbanding terbalik dengan kuadrat jarak. Relativitas umum menjelaskannya sebagai kelengkungan ruang-waktu."
+   },
+   "related": [
+    "gravitasi",
+    "gaya_tarik_massa"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.water_boil",
+   "topic": "titik_didih",
+   "subject": "sains",
+   "concept": "tekanan_uap",
+   "aliases": [
+    "kenapa air mendidih 100 derajat",
+    "kenapa air mendidih"
+   ],
+   "facts": [
+    "Air mendidih saat tekanan uapnya sama dengan tekanan udara sekitar.",
+    "Pada tekanan 1 atm titik didih air sekitar 100°C; di dataran tinggi lebih rendah."
+   ],
+   "explanation": {
+    "simple": "Di 100°C (permukaan laut), dorongan uap air sudah mampu melawan tekanan udara.",
+    "detailed": "Makin panas, makin banyak molekul lepas dan tekanan uap naik. Jadi 100°C bukan angka mutlak, tapi bergantung pada tekanan."
+   },
+   "related": [
+    "titik_didih",
+    "tekanan_uap"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.eclipse",
+   "topic": "gerhana",
+   "subject": "sains",
+   "concept": "kesegarisan",
+   "aliases": [
+    "apa itu gerhana",
+    "kenapa terjadi gerhana",
+    "kenapa gerhana matahari",
+    "kenapa gerhana bulan"
+   ],
+   "facts": [
+    "Gerhana matahari: Bulan berada di antara Matahari dan Bumi.",
+    "Gerhana bulan: Bumi berada di antara Matahari dan Bulan."
+   ],
+   "explanation": {
+    "simple": "Gerhana terjadi saat satu benda langit masuk bayangan atau menutupi yang lain.",
+    "detailed": "Orbit Bulan miring sekitar 5° terhadap orbit Bumi, jadi gerhana tidak terjadi tiap bulan. Jangan melihat gerhana matahari tanpa pelindung khusus."
+   },
+   "related": [
+    "gerhana",
+    "kesegarisan"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.rainbow",
+   "topic": "pelangi",
+   "subject": "sains",
+   "concept": "dispersi",
+   "aliases": [
+    "kenapa ada pelangi",
+    "apa itu pelangi"
+   ],
+   "facts": [
+    "Pelangi muncul saat cahaya matahari dibiaskan dan dipantulkan di dalam tetes air.",
+    "Pelangi utama terlihat pada sudut sekitar 42° dari arah berlawanan Matahari."
+   ],
+   "explanation": {
+    "simple": "Tetes air memecah cahaya putih jadi banyak warna.",
+    "detailed": "Tiap warna dibiaskan dengan sudut sedikit berbeda (dispersi), sehingga warnanya terpisah."
+   },
+   "related": [
+    "pelangi",
+    "dispersi"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.rain",
+   "topic": "hujan",
+   "subject": "sains",
+   "concept": "siklus_air",
+   "aliases": [
+    "kenapa bisa hujan",
+    "kenapa terjadi hujan",
+    "proses hujan"
+   ],
+   "facts": [
+    "Uap air naik, mendingin, lalu mengembun menjadi awan.",
+    "Butiran awan bergabung sampai cukup berat untuk jatuh sebagai hujan."
+   ],
+   "explanation": {
+    "simple": "Air menguap, jadi awan, lalu turun lagi.",
+    "detailed": "Pengembunan butuh partikel kecil seperti debu atau garam; di awan dingin, kristal es juga berperan membesarkan butiran."
+   },
+   "related": [
+    "hujan",
+    "siklus_air"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.day_night",
+   "topic": "siang_malam",
+   "subject": "sains",
+   "concept": "rotasi_bumi",
+   "aliases": [
+    "kenapa ada siang dan malam",
+    "kenapa bisa siang malam"
+   ],
+   "facts": [
+    "Bumi berotasi pada porosnya.",
+    "Satu hari matahari rata-rata 24 jam."
+   ],
+   "explanation": {
+    "simple": "Sisi yang menghadap Matahari siang, sisi sebaliknya malam.",
+    "detailed": "Rotasi dari barat ke timur membuat Matahari tampak terbit di timur dan tenggelam di barat."
+   },
+   "related": [
+    "siang_malam",
+    "rotasi_bumi"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.seasons",
+   "topic": "musim",
+   "subject": "sains",
+   "concept": "kemiringan_sumbu",
+   "aliases": [
+    "kenapa ada musim",
+    "kenapa ada empat musim"
+   ],
+   "facts": [
+    "Sumbu Bumi miring sekitar 23,5°.",
+    "Musim bukan terutama karena perubahan jarak Bumi ke Matahari."
+   ],
+   "explanation": {
+    "simple": "Kemiringan bumi membuat sinar matahari yang diterima berubah sepanjang tahun.",
+    "detailed": "Belahan yang condong ke Matahari mendapat sinar lebih tegak dan siang lebih panjang; belahan lain sebaliknya."
+   },
+   "related": [
+    "musim",
+    "kemiringan_sumbu"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.ice_floats",
+   "topic": "massa_jenis",
+   "subject": "sains",
+   "concept": "anomali_air",
+   "aliases": [
+    "kenapa es mengapung",
+    "kenapa es batu ngambang"
+   ],
+   "facts": [
+    "Es punya massa jenis lebih kecil daripada air cair.",
+    "Massa jenis es sekitar 0,92 g/cm³, air sekitar 1 g/cm³."
+   ],
+   "explanation": {
+    "simple": "Es lebih renggang daripada air, jadi mengapung.",
+    "detailed": "Ikatan hidrogen menyusun es dalam kisi terbuka sehingga volumenya membesar saat membeku."
+   },
+   "related": [
+    "massa_jenis",
+    "anomali_air"
+   ],
+   "confidence": 1
+  },
+  {
+   "id": "science.leaf_green",
+   "topic": "klorofil",
+   "subject": "sains",
+   "concept": "penyerapan_cahaya",
+   "aliases": [
+    "kenapa daun hijau",
+    "kenapa daun berwarna hijau"
+   ],
+   "facts": [
+    "Klorofil menyerap kuat cahaya merah dan biru.",
+    "Cahaya hijau lebih banyak dipantulkan atau diteruskan."
+   ],
+   "explanation": {
+    "simple": "Daun tampak hijau karena warna itu paling sedikit diserap.",
+    "detailed": "Klorofil a dan b berada di kloroplas dan menangkap energi cahaya untuk fotosintesis."
+   },
+   "related": [
+    "klorofil",
+    "penyerapan_cahaya"
+   ],
+   "confidence": 1
+  }
+ ]
+}

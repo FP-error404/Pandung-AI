@@ -1,3 +1,5 @@
+import { getConcepts } from "../core/knowledge.js";
+import { pick, isSerious } from "../core/personality.js";
 // Pengetahuan lokal yang ditulis manual.
 export const FACTS = {
   javascript: "JavaScript adalah bahasa pemrograman yang membuat halaman web interaktif. Jalan di browser, juga di server lewat Node.js.",
@@ -21,4 +23,85 @@ const ASKS = [
 export function findTopic(input) {
   const text = String(input).toLowerCase();
   return ASKS.map((pattern) => text.match(pattern)?.[1]).find((topic) => topic && Object.hasOwn(FACTS, topic)) ?? null;
+}
+
+// ---- Knowledge Atlas ----
+const SYN = { knp: "kenapa", knpa: "kenapa", knapa: "kenapa", napa: "kenapa", mengapa: "kenapa", kok: "kenapa", gmn: "gimana", bagaimana: "gimana", aer: "air", lautan: "laut", mendidih: "didih", ngambang: "mengapung", tanaman: "tumbuhan" };
+const CUES = new Set(["kenapa", "apa", "apaan", "gimana", "jelasin", "jelaskan", "proses", "pengertian"]);
+const STOP = new Set([...CUES, ..."sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba".split(" ")]);
+// Kata sah yang mirip istilah pack; jangan dianggap typo.
+const REAL = new Set(["hutan", "hujat", "lagi", "laun"]);
+
+const words = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/([aiueo])\1+\b/g, "$1").split(" ").filter(Boolean).map((w) => SYN[w] ?? w);
+const content = (list) => [...new Set(list.filter((w) => !STOP.has(w)))];
+
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
+}
+
+let cache = null;
+function index() {
+  const list = getConcepts();
+  if (cache?.list === list) return cache;
+  const docs = list.map((concept) => ({ concept, aliases: concept.aliases.map((a) => content(words(a))) }));
+  const df = new Map();
+  for (const d of docs) for (const t of new Set(d.aliases.flat())) df.set(t, (df.get(t) ?? 0) + 1);
+  return (cache = { list, docs, df, weight: (t) => Math.log(1 + list.length / (df.get(t) ?? 0.5)) });
+}
+
+function search(all) {
+  const { docs, df, weight } = index();
+  const query = content(all).map((t) => (df.has(t) || REAL.has(t) || t.length < 4) ? t
+    : [...df.keys()].find((v) => v[0] === t[0] && distance(t, v) <= (t.length >= 8 ? 2 : 1)) ?? t);
+  if (!query.length) return null;
+  const sum = (list) => list.reduce((n, t) => n + weight(t), 0);
+  let best = null;
+  for (const { concept, aliases } of docs) {
+    for (const alias of aliases) {
+      const hit = alias.filter((t) => query.includes(t));
+      const score = hit.length ? (sum(hit) / sum(alias)) * (sum(hit) / sum(query)) : 0;
+      if (score > (best?.score ?? 0)) best = { concept, score };
+    }
+  }
+  // Tanpa kata tanya, hanya kecocokan penuh yang diterima.
+  const min = all.some((w) => CUES.has(w)) ? 0.7 : 0.99;
+  return best && best.score >= min ? { concept: best.concept, score: Number(best.score.toFixed(2)) } : null;
+}
+
+const FOLLOW = /^(?:(?:jelasin|jelaskan|coba)\s+)?(?:yang\s+)?(?:lebih\s+)?(?:lengkap|detail|panjang|singkat|simpel|pendek|lagi|kenapa bisa)(?:nya)?(?:\s+(?:dong|aja|deh|sih|bre|lur))*$/;
+let last = null;
+export const resetAtlas = () => { last = null; };
+
+export function findAtlas(input, previousIntent) {
+  const all = words(input);
+  const text = all.join(" ");
+  const depth = /\b(singkat|simpel|pendek)/.test(text) ? "singkat" : /\b(lengkap|detail|panjang)/.test(text) ? "lengkap" : "normal";
+  if (previousIntent === "knowledge" && last && FOLLOW.test(text)) return { ...last, depth: depth === "normal" ? "lengkap" : depth };
+  const found = search(all);
+  return found && { ...found, depth };
+}
+
+const STYLE = {
+  badung: [["Nah, ini gue tau.", "Gas, gue bongkar.", "Dengerin nih, bre."], ["Udah, nambah pinter dikit lu.", "Kalau kurang, bilang \"jelasin lengkapnya\".", "Sains, bre."]],
+  gaul: [["Oke, jadi gini.", "Simpelnya gini ya.", "Nih penjelasannya."], ["Kebayang kan?", "Mau versi lengkap? Bilang aja.", "Gitu deh."]],
+  sopan: [["Baik, berikut penjelasannya.", "Pertanyaan yang bagus.", "Izinkan saya menjelaskan."], ["Semoga membantu.", "Silakan bertanya bila ingin lebih rinci.", "Demikian penjelasannya."]],
+  jawa: [["Ngene lho, Lur.", "Oke, tak jelasne.", "Rungokno ya."], ["Mugo cetha, ya.", "Yen kurang, takon maneh.", "Ngono kuwi, Lur."]]
+};
+
+export function composeAnswer(hit, mode) {
+  last = hit;
+  const { concept, depth } = hit;
+  const { simple, detailed } = concept.explanation;
+  const body = depth === "singkat" ? simple
+    : depth === "lengkap" ? `${detailed}\n\n${concept.facts.map((f) => `• ${f}`).join("\n")}`
+    : `${simple} ${concept.facts[0]}`;
+  if (isSerious()) return body;
+  const style = Object.hasOwn(STYLE, mode) ? mode : "badung";
+  return [pick(STYLE[style][0], `atlas-open:${style}`), body, pick(STYLE[style][1], `atlas-close:${style}`)].join("\n\n");
 }

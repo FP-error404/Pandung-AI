@@ -1,5 +1,6 @@
 import { pick } from "../core/personality.js";
 import { calculateMath, isMathRequest } from "../skills/math.js";
+import { detectChatty } from "../skills/chatty.js";
 import { randomMath, checkMath, LEVELS } from "../academy/academy.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { loadPocket, savePocket, tickTimer } from "../tools/pocket.js";
@@ -66,6 +67,7 @@ for (const between of ["Gue lagi ngopi aja, bro", "hmm ya gitu deh", "mata lu ka
 }
 const keys = (o) => JSON.stringify([Object.keys(o).sort(), Object.keys(o.followUps).sort(), Object.keys(o.roasts).sort()]);
 check(keys(getLangPack("gaul")) === keys(getLangPack("badung")), "pack gaul lengkap");
+
 const fresh = (text) => { resetConversationState(); return proses(text); };
 for (const text of ["Gue pengen mati ketawa lihat bug ini.", "mati ngakak gue"]) check(fresh(text).trace[0].matchedRule !== "CRISIS", `kiasan: ${text}`);
 for (const text of ["gue pengen mati", "mau mati aja, tadi sempat mati ketawa"]) check(fresh(text).trace[0].matchedRule === "CRISIS", `krisis: ${text}`);
@@ -117,6 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
+check(sw.includes('const CACHE = "pandung-v6.4.0"'), "service worker cache v6.4.0");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -269,6 +272,33 @@ wipeAll();
 const chat = (...texts) => texts.map((t) => proses(t)).at(-1);
 const clean = () => { wipeAll(); };
 const tasksNow = () => loadPocket().tasks;
+
+// v6.3.2: Math wrapper + Chatty/Gibberish routing.
+clean(); const mathReply = chat("3+3 berapa oy?");
+check(mathReply.intent === "math" && mathReply.text.includes("= 6"), "wrapper math: 3+3 berapa oy? -> 6");
+for (const [text, want] of [["oy", "callout"], ["woi", "callout"], ["woy", "callout"], ["p", "callout"], ["tok", "callout"], ["bre", "callout"], ["bang", "callout"], ["bos", "callout"],
+  ["wkwk", "laugh"], ["wkwkwk", "laugh"], ["haha", "laugh"], ["hehe", "laugh"], ["hmm", "laugh"],
+  ["tiktik", "gibberish"], ["asdf", "gibberish"], ["kjshdkj", "gibberish"]]) {
+  check(detectChatty(text) === want, `chatty detect: ${text} -> ${want}`);
+}
+for (const mode of ["badung", "sopan", "jawa", "gaul"]) {
+  for (const text of ["oy", "tiktik", "wkwk"]) {
+    resetConversationState();
+    const reply = proses(text, mode);
+    check(reply.intent === "chatty" && !reply.text.includes("butuh petunjuk lagi"), `${mode}: ${text} -> chatty`);
+  }
+}
+clean();
+const firstCallout = chat("oy").text;
+const secondCallout = chat("oy").text;
+check(firstCallout !== secondCallout, "chatty anti-repeat");
+for (const text of ["3+3", "berapa 2+2?", "apa itu tiktik?", "punya 3 buku", "mama", "instruksi"]) {
+  check(detectChatty(text) === null, `chatty guard: ${text}`);
+}
+check(!isMathRequest("gue punya 3 buku") && !isMathRequest("nomor 5 aja"), "kalimat angka biasa bukan math");
+check(calculateMath("tolong coba hitung 2x + 5 = 15 ya, bre").formattedResult === "5 (nilai x)", "wrapper math tetap menjaga aljabar");
+check(calculateMath("3+3 berapa oy?").formattedResult === "6", "wrapper math ekspresi sederhana");
+
 
 clean();
 let r = chat("pasang timer");
@@ -456,6 +486,22 @@ for (const text of ["cara 1+1", "ajarin 2+2", "belajar: 2+2", "kpk 2 dan 4"]) { 
 clean(); chat("gue pengen mati"); r = chat("1+1", "1+1", "1+1");
 check(!sassy(r.text) && !/ngetes|😂/i.test(r.text) && r.text.includes("= 2"), "tanpa candaan setelah krisis");
 Math.random = acak;
+clean();
+
+// v6.4 Knowledge Atlas
+const { loadKnowledge } = await import("../core/knowledge.js");
+check(await loadKnowledge(async (p) => JSON.parse(readFileSync(new URL(`../knowledge/${p}`, import.meta.url)))), "pack termuat");
+for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
+  for (const [q, id] of [["kenapa langit biru?", "sky_blue"], ["kok laut asin?", "sea_salty"], ["knpa langit biruu", "sky_blue"], ["kenapa air mendidih 100°C?", "water_boil"]]) {
+    clean(); const a = proses(q, mode);
+    check(a.trace[0].konsep === `science.${id}`, `atlas ${mode}: ${q}`);
+    const b = proses("jelasin lengkapnya", mode);
+    check(b.trace[0].konsep === `science.${id}` && b.trace[0].detail === "lengkap", `lanjutan ${mode}: ${q}`);
+  }
+}
+for (const q of ["wkwk", "asdfgh", "air", "kenapa laut biru", "kenapa air mendidih 70 derajat", "kenapa air laut tidak asin", "kenapa ada hutan", "jelasin lengkapnya"]) {
+  clean(); check(!proses(q, "badung").trace[0].konsep, `atlas menolak: ${q}`);
+}
 clean();
 
 console.log(`${fail} gagal`);

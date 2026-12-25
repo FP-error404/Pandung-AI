@@ -92,6 +92,7 @@
 
   <script type="module">
     import { initPanels, runActions } from "./ui/panels.js";
+    import { knowledgeReady, loadKnowledge } from "./core/knowledge.js";
     import { proses, getMicinLevel, getLangPack, getTransition, getSavedMode, saveMode } from "./core/engine.js";
 
     const chatLog = document.querySelector("#chat-log");
@@ -221,7 +222,7 @@
       box.className = "trace-box";
       box.hidden = true;
       box.textContent = trace.map((t, i) =>
-        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}`
+        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}${t.konsep ? `\nKonsep: ${t.konsep}\nSkor: ${t.skor}\nDetail: ${t.detail}` : ""}`
       ).join("\n\n") + "\n\nDijawab aturan lokal, tanpa LLM.";
       content.append(makeButton("🧠 Kok bisa?", () => { box.hidden = !box.hidden; }), box);
     }
@@ -250,7 +251,9 @@
       messageInput.style.height = "auto";
       sendButton.disabled = true;
 
-      const response = proses(userText, activeMode);
+      const mode = activeMode;
+      const reply = () => {
+      const response = proses(userText, mode);
       appendMessage("bot", response.text, response.code || null, response.trace);
       if (response.actions) runActions(response.actions);
       updateMicinBadge();
@@ -261,7 +264,13 @@
 
       sendButton.disabled = false;
       messageInput.focus();
+      };
+      // Pack dimuat saat pesan pertama; gagal muat = jawab tanpa Atlas, coba lagi nanti.
+      const asks = /kenapa|kok|apa|knp|knpa|napa|gimana|gmn|jelas|proses/i.test(userText);
+      if (knowledgeReady() || !asks) reply(); else loadKnowledge().then(reply);
     }
+
+    messageInput.addEventListener("input", () => loadKnowledge(), { once: true });
 
     chatForm.addEventListener("submit", (event) => {
       event.preventDefault();

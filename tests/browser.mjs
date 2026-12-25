@@ -45,6 +45,12 @@ try {
   await page.goto(url);
   await page.waitForSelector(".message-bot");
 
+  // Math wrapper dan chatty/gibberish harus tersambung sampai UI.
+  check((await say("3+3 berapa oy?")).includes("= 6"), "UI math wrapper: 3+3 berapa oy?");
+  for (const text of ["oy", "tiktik", "wkwk"]) {
+    check(!(await say(text)).includes("butuh petunjuk lagi"), `UI chatty: ${text}`);
+  }
+
   // Obrolan multi-giliran
   check((await say("pasang timer")).includes("Timer berapa lama"), "bertanya durasi timer");
   await say("25 menit");
@@ -122,6 +128,8 @@ try {
   await btn("Pandung").click();
   check((await page.locator("dialog[open]").innerText()).includes("Benar!"), "kuis Academy");
   await closeDialog();
+
+  check((await say("kenapa langit biru?")).includes("biru"), "atlas di UI");
 
   // Penghapusan gagal lalu berhasil
   await say("ingat nama gue Budi");
