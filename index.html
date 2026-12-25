@@ -87,7 +87,7 @@
 
   <script type="module">
     import { initPanels, runActions } from "./ui/panels.js";
-    import { initBrain, exportBrain, brainSettled, wipeSettled } from "./core/brain.js";
+    import { initBrain, exportBrain, brainSettled } from "./core/brain.js";
     import { knowledgeReady, loadKnowledge } from "./core/knowledge.js";
     import { prosesAuto, restoreAutoTone } from "./core/auto.js";
     import { toneState } from "./core/tone.js";
@@ -244,7 +244,6 @@
 
     const brainBadge = document.querySelector("#brain-badge");
     function brainAction({ type }) {
-      if (type === "wipe" || type === "brain-wipe") wipeSettled().then((ok) => appendNotice(ok ? "✅ Database otak selesai dihapus." : "⚠️ Database otak belum terhapus. Tutup tab Pandung lain, lalu ulangi."));
       if (type === "brain-export") {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([JSON.stringify(exportBrain(), null, 2)], { type: "application/json" }));
@@ -274,9 +273,11 @@
       brainBadge.title = `Memori ${ok ? "aktif" : "gagal disimpan"} · ${backend} · ${count} giliran`;
     });
 
+    let wiping = false;
     function sendMessage(rawText) {
       const userText = rawText.trim();
-      if (!userText) {
+      // Selagi menghapus, pesan baru ditahan supaya tidak menulis ulang data.
+      if (!userText || wiping) {
         return;
       }
 
@@ -286,8 +287,15 @@
       sendButton.disabled = true;
 
       const mode = activeMode;
-      const reply = () => {
+      const reply = async () => {
       const response = prosesAuto(userText);
+      const wipe = response.actions?.find((a) => a.done);
+      if (wipe) {
+        wiping = true;
+        const { text } = await wipe.done;
+        response.text = response.text.includes("Sedang menghapus data…") ? response.text.replace("Sedang menghapus data…", () => text) : text;
+        wiping = false;
+      }
       showTone();
       appendMessage("bot", response.text, response.code || null, response.trace);
       if (response.actions) { runActions(response.actions.filter((a) => !a.type.startsWith("brain-"))); response.actions.forEach(brainAction); }

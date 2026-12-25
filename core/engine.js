@@ -44,7 +44,7 @@ import { memory, remember, lastProblem, resetMemory, snapshotMemory, restoreMemo
 import { snapshotEntities, restoreEntities, forgetEntities } from "./entities.js";
 import { snapshotDialog, restoreDialog } from "./dialog.js";
 import { snapshotAtlas, restoreAtlas } from "../skills/knowledge.js";
-import { saveContext, loadContext, importBrain, wipePending } from "./brain.js";
+import { saveContext, loadContext, importBrain, wipePending, wipeSettled } from "./brain.js";
 import { getVoice } from "./voice.js";
 
 const LANGUAGES = Object.freeze({
@@ -273,9 +273,13 @@ function answer(intent, input, pack, voice, mode) {
       const before = loadProfile().facts;
       let text = runVault(command, voice.vault);
       if (command.type === "wipe") {
-        wipeBrain();
-        if (wipePending()) text += "\nDatabase otak masih diproses, hasil akhirnya gue kabarin.";
-        return { text, action: { type: "brain-wipe" } };
+        const vaultText = text;
+        const local = wipeBrain();
+        const done = (wipePending() ? wipeSettled() : Promise.resolve([])).then((late) => {
+          const failed = [...(local ? [] : ["Persistent Brain"]), ...late];
+          return { ok: !failed.length, failed, text: failed.length ? `⚠️ Penghapusan BELUM berhasil semua. Masih mungkin tersimpan: ${failed.join(", ")}.` : vaultText };
+        });
+        return { text: wipePending() ? PENDING : text, action: { type: "brain-wipe", done } };
       }
       else if (command.type === "forget") {
         const kept = loadProfile().facts.map((f) => f.value);
@@ -380,17 +384,21 @@ const SKILLS = {
 const LABELS = { math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
+const PENDING = "Sedang menghapus data…";
 const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions], ["Persistent Brain", wipeBrain]];
 export function wipeAll() {
   const failed = STORES.filter(([, reset]) => !reset()).map(([label]) => label);
   resetConversationState();
-  reportRemoval(failed.length === 0);
-  return { ok: failed.length === 0, failed };
+  const finish = (all) => {
+    reportRemoval(all.length === 0);
+    return { ok: all.length === 0, failed: all, text: wipeMessage({ ok: all.length === 0, failed: all }) };
+  };
+  // Status sukses/gagal baru diumumkan setelah backend async selesai.
+  const done = wipePending() ? wipeSettled().then((late) => finish([...failed, ...late])) : Promise.resolve(finish(failed));
+  return { ok: failed.length === 0, failed, done };
 }
 
-const wipeMessage = ({ ok, failed }) => ok && wipePending()
-  ? "Penyimpanan lokal sudah dibersihkan. Database otak masih diproses, hasil akhirnya gue kabarin."
-  : ok
+const wipeMessage = ({ ok, failed }) => ok
   ? "Ingatan, catatan, tugas, timer, progres belajar, kode Workshop, dan riwayat misi sudah dihapus."
   : `⚠️ Penghapusan BELUM berhasil semua. Masih mungkin tersimpan: ${failed.join(", ")}.\nCoba lagi, atau hapus data situs ini lewat pengaturan browser.`;
 
@@ -494,7 +502,7 @@ function runTask(original, pack, mode) {
   if (intent !== "math") observe(input.toLowerCase().replace(/\W+/g, " "));
   if (intent === "tool" && detectTool(input).tool === "wipe") {
     const outcome = wipeAll();
-    return { intent, text: wipeMessage(outcome), action: { type: "wipe" }, trace: makeTrace(original, input, intent, rule, "wipeAll", mode, false, before) };
+    return { intent, text: wipePending() ? PENDING : wipeMessage(outcome), action: { type: "wipe", done: outcome.done }, trace: makeTrace(original, input, intent, rule, "wipeAll", mode, false, before) };
   }
   const usedName = intent === "greeting" && Boolean(getName());
   const memoryUsed = input !== original || ["followup", "recall", "vault", "item", "context"].includes(intent) || usedName;

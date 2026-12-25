@@ -38,7 +38,7 @@ export function prosesAuto(input) {
     } else if (key() === "sopan") res.text = formalize(res.text).replace(/\bAnda\b/g, "Kak");
   }
   if (res.intent === "math_help_request" && key() === "krama") res.text = "Nggih. Mangga soalipun dipun kirim, kula biyantu ngetang.";
-  if (res.actions?.some((a) => a.type === "wipe")) resetTone();
+  if (res.actions?.some((a) => a.type === "wipe" || a.type === "brain-wipe")) resetTone();
   else saveTone({ ...toneState });
   const trace = { tone: toneState.tone, ...info, register: toneState.tone === "jawa" ? toneState.register : "-", roastActive: toneState.roastActive, overrideTurnsRemaining: toneState.overrideLeft, "Kecocokan gaya": `${toneState.confidence}%`, rawScores: p.raw, normalizedScores: p.normalized, activeTopic: ledger.activeTopic ?? "-" };
   res.trace = res.trace.map((t) => ({ ...t, auto: trace }));

@@ -202,6 +202,12 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.7.3 — Hapus Data
+
+- Balasan dan status halaman baru muncul setelah localStorage, IndexedDB, dan cache selesai; backend yang gagal disebut.
+- "hapus semua ingatan" tidak lagi membuat ulang database.
+- Tes browser menunggu keadaan nyata, bukan jeda tetap.
+
 ## v6.7.2 — Pemulihan Konteks
 
 - Setelah reload atau impor otak, lanjutan sains, hitungan, dan temuan debug bisa disambung (berlaku 24 jam; pertanyaan tertunda 10 menit).

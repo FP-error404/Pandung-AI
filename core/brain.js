@@ -142,27 +142,36 @@ export function importBrain(data) {
   return true;
 }
 
-let wiped = Promise.resolve(true);
+// Selesainya berisi daftar backend async yang gagal; [] berarti bersih.
+let wiped = Promise.resolve([]);
 export const wipeSettled = () => wiped;
 export const wipePending = () => enabled && Boolean(globalThis.indexedDB);
+
+// deleteDatabase membuang seluruh database, termasuk semua object store-nya.
+const dropDatabase = () => new Promise((res, rej) => {
+  const request = indexedDB.deleteDatabase(DB);
+  request.onsuccess = () => res();
+  request.onerror = request.onblocked = () => rej(new Error("IndexedDB"));
+});
+async function dropCachedManifest() {
+  if (!globalThis.caches) return;
+  const url = new URL("../knowledge/manifest.json", import.meta.url).href;
+  for (const name of await caches.keys()) if (name.startsWith("pandung-")) await (await caches.open(name)).delete(url);
+  fetch(url).catch(() => {}); // salinan publik diambil ulang di belakang, bukan bagian dari penghapusan
+}
 
 export function wipeBrain() {
   generation += 1;
   state = blank();
   const ok = remove(KEY);
-  if (enabled) wiped = enqueue(async () => {
-    let clean = ok;
-    if (globalThis.indexedDB) clean = await new Promise((res) => {
-      const request = indexedDB.deleteDatabase(DB);
-      request.onsuccess = () => res(ok);
-      request.onerror = request.onblocked = () => res(false);
-    });
-    if (globalThis.caches) {
-      const url = new URL("../knowledge/manifest.json", import.meta.url).href;
-      for (const name of await caches.keys()) if (name.startsWith("pandung-")) await (await caches.open(name)).delete(url);
-      await fetch(url).catch(() => {}); // online: simpan lagi salinan publik yang baru
-    }
-    return clean;
+  if (!enabled) return ok;
+  wiped = queue.then(async () => {
+    const failed = [];
+    if (globalThis.indexedDB) await dropDatabase().catch(() => failed.push("IndexedDB"));
+    await dropCachedManifest().catch(() => failed.push("Cache metadata"));
+    return failed;
   });
+  // Antrean tulis menunggu penghapusan, dan indikator memori ikut diperbarui.
+  queue = wiped.then((failed) => report(ok && !failed.length));
   return ok;
 }

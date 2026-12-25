@@ -133,6 +133,7 @@ try {
 
   check((await say("kenapa langit biru?")).includes("biru"), "atlas di UI");
 
+  const settled = () => page.evaluate(async () => { await (await import("./core/brain.js")).brainSettled(); });
   const stored = () => page.evaluate(async () => { const b = await import("./core/brain.js"); await b.brainSettled(); return (await indexedDB.databases()).some((d) => d.name === "pandung-brain"); });
   check(await stored(), "otak di IndexedDB");
   check((await page.locator("#brain-badge").innerText()).includes("Aktif"), "indikator memori");
@@ -148,32 +149,68 @@ try {
   check((await say("hapus semua data")).includes("BELUM"), "gagal hapus dilaporkan di chat");
   check((await page.locator("p[role=alert]").innerText()).includes("Penghapusan gagal"), "gagal hapus tampil di halaman");
   await page.evaluate(() => { Storage.prototype.removeItem = window.realRemove; });
-  check((await say("hapus semua data")).includes("sudah dihapus"), "hapus berhasil");
+  // Isi ulang dulu: percobaan gagal tadi sudah menghapus IndexedDB.
+  await say("ingat nama gue Budi");
+  check(await stored(), "data terisi lagi sebelum hapus");
+  // Tahan penghapusan IndexedDB: selama belum selesai, tidak boleh ada klaim sukses.
+  await page.evaluate(() => {
+    const real = IDBFactory.prototype.deleteDatabase;
+    IDBFactory.prototype.deleteDatabase = function (name) {
+      IDBFactory.prototype.deleteDatabase = real;
+      const held = {};
+      window.lepas = () => { const q = real.call(this, name); q.onsuccess = () => held.onsuccess(); q.onerror = () => held.onerror(); };
+      return held;
+    };
+  });
+  const bots = await page.locator(".message-bot").count();
+  await page.fill("#message-input", "hapus semua data");
+  await page.press("#message-input", "Enter");
+  await page.waitForFunction(() => window.lepas);
+  check((await page.locator(".message-bot").count()) === bots && !(await page.locator("body").innerText()).includes("Data sudah dihapus"), "belum klaim sukses selagi diproses");
+  await page.evaluate(() => window.lepas());
+  await page.waitForFunction((n) => document.querySelectorAll(".message-bot").length > n, bots);
+  check((await page.locator(".message-bot .message-text").last().innerText()).includes("sudah dihapus"), "hapus berhasil");
   check((await page.evaluate(() => Object.keys(localStorage).length)) === 0, "localStorage kosong");
   check(!(await stored()), "IndexedDB kosong");
+  check((await page.locator("#brain-badge").getAttribute("title")).includes("0 giliran"), "indikator memori reset");
+
+  // Gagal di IndexedDB saja
+  await say("ingat nama gue Budi");
+  await page.evaluate(() => {
+    const real = IDBFactory.prototype.deleteDatabase;
+    IDBFactory.prototype.deleteDatabase = () => { IDBFactory.prototype.deleteDatabase = real; const q = {}; setTimeout(() => q.onerror()); return q; };
+  });
+  const gagal = await say("hapus semua data");
+  check(gagal.includes("BELUM") && gagal.includes("IndexedDB"), "gagal IndexedDB disebut spesifik");
+  check((await page.locator("p[role=alert]").innerText()).includes("Penghapusan gagal"), "gagal IndexedDB tampil di halaman");
+
+  // "hapus semua ingatan" tidak boleh menulis ulang database setelah dihapus.
+  await say("ingat nama gue Budi");
+  await say("hapus semua ingatan");
+  check(!(await stored()), "hapus ingatan tidak membuat database lagi");
 
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await page.waitForSelector(".message-bot");
   await say("kenapa bumi datar?");
-  await page.waitForTimeout(500);
+  await settled();
   await page.reload();
   await page.waitForSelector(".message-bot");
-  await page.waitForTimeout(500);
+  await settled();
   check((await say("terus?")).toLowerCase().includes("geoid"), "konteks pulih setelah reload");
   check((await page.locator("#language-mode").count()) === 0, "dropdown dihapus");
   await say("Mohon jelaskan apa itu html");
-  await page.waitForTimeout(500);
+  await settled();
   await page.reload();
   await page.waitForSelector(".message-bot");
-  await page.waitForTimeout(500);
+  await settled();
   check((await page.locator("#tone-indicator").innerText()).includes("Formal"), "gaya pulih setelah reload");
   await say("lagi baca manhwa");
-  await page.waitForTimeout(500);
+  await settled();
   await page.reload();
   await page.waitForSelector(".message-bot");
-  await page.waitForTimeout(500);
+  await settled();
   check((await say("terus?")).includes("manhwa"), "follow-up setelah reload");
   check((await page.locator("#tone-indicator").innerText()).includes("Kecocokan gaya"), "label kecocokan");
   await context.setOffline(true);

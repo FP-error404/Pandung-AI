@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.2"'), "service worker cache v6.7.2");
+check(sw.includes('const CACHE = "pandung-v6.7.3"'), "service worker cache v6.7.3");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -644,8 +644,11 @@ await kosong(); say("gue Budi lagi makan"); say("lupakan budi"); say("2+2"); awa
 check(!/budi/i.test(JSON.stringify(brain.exportBrain().context)), "lupakan tidak tersimpan ulang");
 await kosong(); say("password gue rahasia123"); await brain.brainSettled(); check(!JSON.stringify(brain.exportBrain()).includes("rahasia123"), "rahasia tidak masuk konteks");
 globalThis.indexedDB = { deleteDatabase() { const q = {}; queueMicrotask(() => q.onblocked()); return q; } };
-rr = say("hapus semua data"); check(rr.text.includes("masih diproses"), "tidak klaim sukses duluan");
-check((await brain.wipeSettled()) === false, "gagal hapus database dilaporkan");
+rr = say("hapus semua data"); check(rr.text.includes("menghapus"), "tidak klaim sukses duluan");
+let akhir = await rr.actions[0].done;
+check(!akhir.ok && akhir.failed.includes("IndexedDB") && akhir.text.includes("BELUM"), "gagal hapus database dilaporkan");
+globalThis.indexedDB = { deleteDatabase() { const q = {}; queueMicrotask(() => q.onsuccess()); return q; } };
+akhir = await say("hapus semua data").actions[0].done; check(akhir.ok && akhir.text.includes("sudah dihapus"), "sukses setelah database selesai");
 delete globalThis.indexedDB; await kosong();
 
 console.log(`${fail} gagal`);
