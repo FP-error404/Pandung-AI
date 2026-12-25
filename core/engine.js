@@ -47,6 +47,9 @@ import { snapshotAtlas, restoreAtlas } from "../skills/knowledge.js";
 import { saveContext, loadContext, importBrain, wipePending, wipeSettled } from "./brain.js";
 import { getVoice } from "./voice.js";
 
+import { clarify, traceMath } from "./clarify.js";
+import { toneState } from "./tone.js";
+
 const LANGUAGES = Object.freeze({
   badung,
   sopan,
@@ -327,7 +330,7 @@ function answer(intent, input, pack, voice, mode) {
     }
     case "math": {
       const c = calculateMath(input);
-      if (c.ok) state.lastMath = c;
+      state.lastMath = c.ok ? { ...c, ...traceMath(c), rawExpression: input.slice(0, 120), timestamp: Date.now() } : null;
       if (!c.ok) return { text: `${pack.math.error}\n${c.error}`, entities: undefined };
       const core = `${c.expression} = ${c.formattedResult}`;
       observe(`math:${core.replace(/\s/g, "")}`);
@@ -438,7 +441,7 @@ function restoreSession() {
   restoreEntities(saved.entities);
   restoreAtlas(saved.atlas);
   restoreDialog(saved.pending, saved.at);
-  state.lastMath = saved.math;
+  state.lastMath = saved.math && { ...saved.math, ...traceMath(saved.math) };
 }
 
 // Impor langsung dipakai, tanpa reload.
@@ -497,6 +500,13 @@ function runTask(original, pack, mode) {
   const before = dialogState();
   // Koreksi saat ada misi menunggu = batalkan misinya.
   const cancelled = guardRule(original.toLowerCase()) === "KOREKSI" && pendingMission() ? decideMission(false) : null;
+  const tone = mode === "jawa" ? "jawa" : mode === "sopan" ? (toneState.tone === "formal" ? "formal" : "sopan") : "santai";
+  const follow = classify(original, pack)[1] === "CRISIS" ? null : clarify(original, state.lastMath, tone);
+  if (follow) {
+    remember(original, follow.intent);
+    const note = cancelled ? "Misi yang nunggu konfirmasi gue batalin. " : "";
+    return { intent: follow.intent, text: note + follow.text, clarified: true, trace: { ...makeTrace(original, original, follow.intent, "CLARIFY", "Clarification Engine", mode, true, before), ...follow.info } };
+  }
   const { input, pair: [intent, rule] } = understand(original, pack);
   if (rule === "CRISIS") markSerious();
   if (intent !== "math") observe(input.toLowerCase().replace(/\W+/g, " "));
@@ -511,6 +521,8 @@ function runTask(original, pack, mode) {
   const result = withQuestion(rule === "DEV_NATURAL" ? devReply(input) : free ? talk(rule, input, mode, memory.turns.at(-1)?.intent) : rule === "LEXICON" ? statementReply(input, mode) : answer(intent, input, pack, voice, mode), voice);
   if (intent === "vault" && detectVault(input).type === "wipe") resetContext();
   else {
+    // Jawaban pengetahuan di luar Atlas membuat konsep Atlas lama tidak berlaku.
+    if (intent === "knowledge" && !result.extras?.atlas) resetAtlas();
     remember(input, intent, result.extras?.findings, rule === "CRISIS" || PRIVATE.includes(intent));
     settle(input, result);
     // Obrolan bebas tidak menghapus ledger kecuali membuka topik baru.
@@ -601,5 +613,5 @@ export function proses(userText, mode = "badung") {
 
   if (!results.some((r) => r.trace.matchedRule === "CRISIS")) saveSession();
 
-  return makeResponse(text, topic, code, { ...last.extras, intent, actions: results.map((r) => r.action).filter(Boolean), trace: results.map((r) => r.trace) });
+  return makeResponse(text, topic, code, { ...last.extras, clarified: results.some((r) => r.clarified), intent, actions: results.map((r) => r.action).filter(Boolean), trace: results.map((r) => r.trace) });
 }

@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.3"'), "service worker cache v6.7.3");
+check(sw.includes('const CACHE = "pandung-v6.7.4"'), "service worker cache v6.7.4");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -650,6 +650,35 @@ check(!akhir.ok && akhir.failed.includes("IndexedDB") && akhir.text.includes("BE
 globalThis.indexedDB = { deleteDatabase() { const q = {}; queueMicrotask(() => q.onsuccess()); return q; } };
 akhir = await say("hapus semua data").actions[0].done; check(akhir.ok && akhir.text.includes("sudah dihapus"), "sukses setelah database selesai");
 delete globalThis.indexedDB; await kosong();
+
+// v6.7.4 klarifikasi dinamis
+const tanya = async (soal, lanjut) => { await kosong(); say(soal); return say(lanjut); };
+for (const [soal, lanjut, ...wajib] of [
+  ["5x5+2-1 berapa bre?", "Bukannya perkalian dulu ya?", "5 × 5 = 25", "= 26"],
+  ["5x5+2-1 berapa bre?", "Kenapa bisa 26?", "5 × 5 = 25", "27 - 1 = 26"],
+  ["5x5+2-1", "Yakin gak salah?", "26"], ["5x5+2-1", "cek lagi", "26"],
+  ["12 / 3 + 4 berapa?", "bukannya bagi dulu ya?", "12 ÷ 3 = 4", "4 + 4 = 8"],
+  ["2 + 3 x (4 - 1) berapa?", "kan kurung dulu?", "4 - 1 = 3", "3 × 3 = 9", "2 + 9 = 11"],
+  ["10 - 2 + 3 berapa?", "bukannya kurang dulu?", "kiri ke kanan", "10 - 2 = 8", "8 + 3 = 11"],
+  ["2^3 + 1 berapa?", "pangkat dulu kan?", "2 ^ 3 = 8", "8 + 1 = 9"],
+  ["12 - 4 x 5 - 2 x 3 + 2 - 1", "step by step", "4 × 5 = 20", "-13"],
+  ["akar 16 + 2", "caranya?", "√16 = 4"], ["20% dari 50 + 5", "dari mana angka 10?", "0.2 × 50 = 10"],
+  ["2x + 4 = 10", "langkahnya?", "x = 6 ÷ 2 = 3"]
+]) { const out = await tanya(soal, lanjut); check(out.trace[0].clarificationType && wajib.every((w) => out.text.includes(w)), `klarifikasi ${soal} / ${lanjut}: ${out.text}`); }
+let salah = await tanya("5x5+2-1", "bukannya tambah dulu?");
+check(salah.trace[0].userClaim === "tambah" && salah.trace[0].actualFirstOp === "kali" && salah.text.includes("5 × 5 = 25"), `klaim salah: ${salah.text}`);
+for (const [a, b, c] of [[7, 8, 3], [13, 4, 9], [21, 6, 17]]) {
+  const out = await tanya(`${c} + ${a} x ${b}`, "bukannya perkalian dulu?");
+  check(out.text.includes(`${a} × ${b} = ${a * b}`) && out.text.includes(String(c + a * b)), `angka acak: ${out.text}`);
+}
+for (const [soal, lanjut, id] of [["kenapa langit biru?", "gak paham bre, gampangnya?", "science.sky_blue"], ["kenapa gula manis?", "contohnya?", "science.sweet"]]) {
+  const out = await tanya(soal, lanjut); check(out.trace[0].konsep === id && out.trace[0].clarificationType, `konsep ${id}: ${out.text}`);
+}
+let kode = await tanya("cek kode ini\nfunction a() { return 1;", "cara benerinnya?");
+check(kode.trace[0].referencedContext === "lastIssue" && kode.text.includes("1."), `kode: ${kode.text}`);
+await kosong(); check(!say("yakin?").trace[0].clarificationType, "tanpa konteks tidak dibajak");
+await kosong(); say("2+2"); await muatUlang(); check(say("kok bisa?").text.includes("2 + 2 = 4"), "klarifikasi setelah reload");
+await kosong();
 
 console.log(`${fail} gagal`);
 process.exit(fail ? 1 : 0);

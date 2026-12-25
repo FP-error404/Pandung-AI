@@ -27,8 +27,8 @@ export function prosesAuto(input) {
     if (/\b(cara|langkah)/i.test(input)) res.text += `\n${calc.steps.join("\n")}`;
     if (pack.close) res.text += `\n${pack.close}`;
     if (toneState.roastActive && toneState.tone === "santai") res.text = `Cupu katanya? Nih buktinya 😎\n${res.text}`;
-  } else if (p.override && String(input).trim().split(/\s+/).length <= 5) res.text = pack.ack;
-  else if (!crisis && !res.code && !["math", "coding", "codeask", "problem", "math_help_request", "vault", "tool", "item", "brain"].includes(res.intent)) {
+  } else if (p.override && !res.clarified && String(input).trim().split(/\s+/).length <= 5) res.text = pack.ack;
+  else if (!crisis && !res.code && !res.clarified && !["math", "coding", "codeask", "problem", "math_help_request", "vault", "tool", "item", "brain"].includes(res.intent)) {
     if (key() === "krama" || key() === "formal") {
       if (res.intent === "greeting") res.text = pack.greet;
       else if (["fallback", "unknown"].includes(res.intent)) res.text = pack.unknown;

@@ -19,7 +19,7 @@ const cleanContext = (c) => !isObj(c) ? null : {
   problem: turnOf(c.problem),
   entities: list(c.entities).filter((e) => Array.isArray(e) && ENTITIES.includes(e[0]) && (Number.isFinite(e[1]) || safe(e[1])) && Number.isFinite(e[2])),
   math: isObj(c.math) && safe(c.math.expression) && safe(c.math.formattedResult) && Array.isArray(c.math.steps) && c.math.steps.every(safe)
-    ? { expression: c.math.expression, formattedResult: c.math.formattedResult, steps: c.math.steps } : null,
+    ? { expression: c.math.expression, formattedResult: c.math.formattedResult, steps: c.math.steps, result: num(c.math.result), rawExpression: safe(c.math.rawExpression) ? c.math.rawExpression : "", timestamp: num(c.math.timestamp) } : null,
   atlas: isObj(c.atlas) && isStr(c.atlas.id) ? { id: c.atlas.id, score: num(c.atlas.score), depth: isStr(c.atlas.depth) ? c.atlas.depth : "normal" } : null,
   pending: isObj(c.pending) && SLOTS.includes(c.pending.kind) ? { kind: c.pending.kind, tries: num(c.pending.tries) } : null
 };

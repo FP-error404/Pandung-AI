@@ -202,6 +202,11 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.7.4 — Klarifikasi & Follow-up
+
+- `core/clarify.js`: lanjutan hitungan, sains, dan kode dijawab dari konteks terakhir, bukan template topik.
+- Berlaku selama 3 giliran topik; "🧠 Kok bisa?" menampilkan jenis klarifikasi dan operator pertama.
+
 ## v6.7.3 — Hapus Data
 
 - Balasan dan status halaman baru muncul setelah localStorage, IndexedDB, dan cache selesai; backend yang gagal disebut.

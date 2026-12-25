@@ -189,6 +189,8 @@ try {
   await say("hapus semua ingatan");
   check(!(await stored()), "hapus ingatan tidak membuat database lagi");
 
+  check((await say("5x5+2-1 berapa bre?")).includes("26") && (await say("Bukannya perkalian dulu ya?")).includes("5 × 5 = 25"), "klarifikasi hitungan di UI");
+
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
