@@ -4,13 +4,14 @@ import { loadProfile, saveProfile, SECRET } from "./profile-memory.js";
 
 const DB = "pandung-brain", KEY = "pandung.brain.v1", MAX = 30;
 const MODES = ["badung", "gaul", "sopan", "jawa"];
-const blank = () => ({ version: 1, savedAt: 0, turns: [], topic: null, ledger: null, facts: [], mode: null });
+const blank = () => ({ version: 1, savedAt: 0, turns: [], topic: null, ledger: null, tone: null, facts: [], mode: null });
 const normalize = (d) => isObj(d) && d.version === 1 && Array.isArray(d.turns) ? {
   version: 1, savedAt: num(d.savedAt),
   turns: d.turns.filter((t) => isObj(t) && isStr(t.u) && isStr(t.b) && !SECRET.test(`${t.u} ${t.b}`)).slice(-MAX),
   topic: isStr(d.topic) ? d.topic : null,
   facts: list(d.facts).filter((f) => isObj(f) && isStr(f.key) && isStr(f.value) && !SECRET.test(f.value)).slice(-20),
   ledger: isObj(d.ledger) && isObj(d.ledger.ref) && isStr(d.ledger.ref.topic) && Array.isArray(d.ledger.used) && !SECRET.test(d.ledger.ref.topic) ? d.ledger : null,
+  tone: isObj(d.tone) && isStr(d.tone.tone) ? d.tone : null,
   mode: MODES.includes(d.mode) ? d.mode : null
 } : null;
 
@@ -46,7 +47,7 @@ export function initBrain(onChange = () => {}) {
     try { stored = normalize(await idb("get")); backend = "IndexedDB"; } catch { backend = "localStorage"; }
     const newest = [stored, read(KEY, normalize)].filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)[0];
     if (!newest || started !== generation) return true;
-    state = { ...newest, turns: [...newest.turns, ...state.turns].slice(-MAX), topic: state.topic ?? newest.topic, ledger: state.ledger ?? newest.ledger };
+    state = { ...newest, turns: [...newest.turns, ...state.turns].slice(-MAX), topic: state.topic ?? newest.topic, ledger: state.ledger ?? newest.ledger, tone: state.tone ?? newest.tone };
     const profile = loadProfile();
     if (!profile.facts.length && (newest.facts.length || newest.mode)) {
       saveProfile({ ...profile, facts: newest.facts, preferences: { language: profile.preferences.language ?? newest.mode } });
@@ -73,9 +74,18 @@ export function saveLedger(data) {
 }
 export const loadLedger = () => state.ledger && Date.now() - state.ledger.at < 864e5 ? state.ledger : null;
 
-export function recordTurn(input, reply, topic) {
+export function saveTone(data) {
+  if (!enabled) return;
+  state.tone = data;
+  saveBrain();
+}
+export const loadTone = () => state.tone;
+
+export const recentTurns = (n) => state.turns.filter((t) => Date.now() - t.t < 864e5).slice(-n);
+
+export function recordTurn(input, reply, topic, intent) {
   if (!enabled || SECRET.test(`${input} ${reply}`)) return;
-  state.turns = [...state.turns, { u: input.slice(0, 120), b: reply.replace(/\s+/g, " ").slice(0, 120), t: Date.now() }].slice(-MAX);
+  state.turns = [...state.turns, { u: input.slice(0, 120), b: reply.replace(/\s+/g, " ").slice(0, 120), i: intent, t: Date.now() }].slice(-MAX);
   state.topic = topic ?? state.topic;
   saveBrain();
 }

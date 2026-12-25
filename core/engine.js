@@ -32,9 +32,12 @@ import { knowledgeReady } from "./knowledge.js";
 import { saveBrain, recordTurn, forgetTurns, describeBrain, wipeBrain } from "./brain.js";
 import { forgetTarget } from "./profile-memory.js";
 import { detectOpinion, opinionReply, topicOf } from "../skills/opinion.js";
+import { route, talk, flavor, resetConvo, dropTopic, convo } from "../skills/echo.js";
 import { normalizeText } from "./normalize.js";
 import { isStatement, statementReply, lexiconHit } from "../skills/statement.js";
-import { saveLedger, loadLedger } from "./brain.js";
+import { seedConvo } from "../skills/echo.js";
+import { seedTopic } from "../skills/casual.js";
+import { saveLedger, loadLedger, recentTurns } from "./brain.js";
 import { ledger, resetLedger, ageLedger, setTopic } from "./context.js";
 import { memory, remember, lastProblem, resetMemory } from "./memory.js";
 import { getVoice } from "./voice.js";
@@ -139,6 +142,7 @@ export function resetConversationState() {
 function resetContext() {
   resetMemory();
   resetLedger();
+  resetConvo();
   resetDialog();
   resetEntities();
   resetPersonality();
@@ -394,6 +398,13 @@ const makeTrace = (input, understood, intent, rule, skill, language, memoryUsed,
 
 // Topik baru menggantikan yang lama; ganti obrolan total menghapusnya.
 export function restoreContext() {
+  if (!memory.turns.length) {
+    for (const turn of recentTurns(8)) {
+      remember(turn.u, turn.i ?? "fallback");
+      if (["casual", "fallback"].includes(turn.i)) { seedTopic(keywordOf(turn.u)); seedConvo(turn.u); }
+      else if (turn.i !== "opinion_followup") dropTopic();
+    }
+  }
   const saved = loadLedger();
   if (!saved || ledger.ref) return;
   setTopic(saved.ref, "restore", saved.unknown);
@@ -410,8 +421,16 @@ function understand(original, pack) {
     if (pair[1] === "CRISIS" || LOOSE.has(found.pair[0])) found = { input: plain, pair };
   }
   const [intent, rule] = found.pair;
+  const free = rule === "CRISIS" || hasCodePayload(plain) ? null : route(plain, intent);
+  if (free) return { input: plain, pair: [["ECHO", "GRAPH"].includes(free) && !isStatement(plain) ? intent : "casual", free] };
   if ((intent === "fallback" || (intent === "casual" && !/lanjut|answer|self|activity|riddle|fun/.test(rule))) && isStatement(plain)) return { input: plain, pair: ["casual", "LEXICON"] };
   return found;
+}
+function devReply(input) {
+  const name = input.match(/godot|gdscript|unity|roblox/i)?.[0];
+  const honest = name ? `Jujur, ${name} belum ada di bank resep gue, jadi nggak mau ngarang. ` : "";
+  const hint = /player|gerak/i.test(input) ? "\nCek cepat: fungsi update/physics kepanggil? Nama input cocok? Kecepatannya bukan nol?" : "";
+  return { text: `${honest}Kirim detailnya: bahasa/framework, error log persis, dan potongan kodenya. Gue bisa bantu cek struktur dan typo umum (heuristik, bukan jalanin kodenya).${hint}` };
 }
 function updateLedger(input, intent, rule, result) {
   if (intent === "opinion_followup") { setTopic(result.extras.topicRef, intent); ledger.used = result.extras.usedAngles; return; }
@@ -432,16 +451,21 @@ function runTask(original, pack, mode) {
   const usedName = intent === "greeting" && Boolean(getName());
   const memoryUsed = input !== original || ["followup", "recall", "vault", "item", "context"].includes(intent) || usedName;
   const voice = getVoice(mode);
-  const result = withQuestion(rule === "LEXICON" ? statementReply(input, mode) : answer(intent, input, pack, voice, mode), voice);
+  const free = ["DADU","PILIH","FAKTA","NGELAMUN","SINDIR","NGERTI","KLARIFIKASI","INTERJECT","GRAPH","ECHO"].includes(rule);
+  const result = withQuestion(rule === "DEV_NATURAL" ? devReply(input) : free ? talk(rule, input, mode) : rule === "LEXICON" ? statementReply(input, mode) : answer(intent, input, pack, voice, mode), voice);
   if (intent === "vault" && detectVault(input).type === "wipe") resetContext();
   else {
     remember(input, intent, result.extras?.findings);
     settle(input, result);
-    updateLedger(input, intent, rule, result);
+    // Obrolan bebas tidak menghapus ledger kecuali membuka topik baru.
+    if (!free) updateLedger(input, intent, rule, result);
+    else if (rule === "ECHO") resetLedger();
+    if (["math","coding","knowledge","opinion_followup","prank","learn"].includes(intent)) dropTopic();
     saveLedger(ledger.ref ? { ref: ledger.ref, used: ledger.used, unknown: Boolean(ledger.lastUnknownTopic), at: Date.now() } : null);
   }
+  const vibe = flavor(input, result, rule, intent, mode);
   if (result.code && intent === "prank") result.code.preview = true;
-  return { ...result, intent, trace: { ...makeTrace(original, input, intent, rule, rule === "ATLAS" ? "Knowledge Atlas" : SKILLS[intent], mode, memoryUsed, before), ...result.extras?.atlas, ...(lexiconHit(input) && { kategori: `${lexiconHit(input).word} → ${lexiconHit(input).kategori}` }) } };
+  return { ...result, intent, trace: { ...makeTrace(original, input, intent, rule, rule === "ATLAS" ? "Knowledge Atlas" : SKILLS[intent], mode, memoryUsed, before), ...result.extras?.atlas, ...vibe, ledger: ledger.activeTopic ?? convo.topic ?? "-", ...(lexiconHit(input) && { kategori: `${lexiconHit(input).word} → ${lexiconHit(input).kategori}` }) } };
 }
 
 // null kalau pesan ini bukan jawaban atas pertanyaan yang tertunda.
@@ -517,7 +541,7 @@ export function proses(userText, mode = "badung") {
 
   // Perintah data dan pesan krisis tidak masuk riwayat permanen.
   const PRIVATE = ["vault", "brain", "tool", "item", "recall", "context"];
-  if (!results.some((r) => PRIVATE.includes(r.intent) || r.trace.matchedRule === "CRISIS")) recordTurn(input, text, last.entities?.topik ?? keywordOf(input));
+  if (!results.some((r) => PRIVATE.includes(r.intent) || r.trace.matchedRule === "CRISIS")) recordTurn(input, text, last.entities?.topik ?? keywordOf(input), last.intent);
 
   return makeResponse(text, topic, code, { ...last.extras, intent, actions: results.map((r) => r.action).filter(Boolean), trace: results.map((r) => r.trace) });
 }

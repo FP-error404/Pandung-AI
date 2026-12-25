@@ -22,6 +22,7 @@ const RIDDLES = { "leher": "botol", "diisi": "balon (diisi gas helium)" };
 const FILLER = new Set("aku gua gue saya lu lo kamu lagi nih sih dong deh aja banget sama dan yang ini itu juga bre oh ya".split(" "));
 let topic = null, riddle = null;
 export const resetCasual = () => { topic = riddle = null; };
+export const seedTopic = (word) => { if (word) topic = word; };
 export const keywordOf = (text) => (String(text).toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !FILLER.has(w)).at(-1) ?? null;
 
 export function detectCasual(input, previous) {

@@ -28,7 +28,7 @@ export function findTopic(input) {
 // ---- Knowledge Atlas ----
 const SYN = { knp: "kenapa", knpa: "kenapa", knapa: "kenapa", napa: "kenapa", mengapa: "kenapa", kok: "kenapa", gmn: "gimana", bagaimana: "gimana", aer: "air", lautan: "laut", mendidih: "didih", ngambang: "mengapung", tanaman: "tumbuhan" };
 const CUES = new Set(["kenapa", "apa", "apaan", "gimana", "jelasin", "jelaskan", "proses", "pengertian"]);
-const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba banget".split(" ")]);
+const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba banget bro".split(" ")]);
 // Kata sah yang mirip istilah pack; jangan dianggap typo.
 const REAL = new Set(["hutan", "hujat", "lagi", "laun"]);
 
@@ -86,12 +86,14 @@ let last = null;
 export const atlasSize = () => getConcepts().length;
 export const resetAtlas = () => { last = null; };
 
+// Buang ekor permintaan ("... jelaskan lebih lengkap") sebelum retrieval.
+const TAIL = /(?:[?.!,;]\s*|\s+)(?:(?:tolong|coba)\s+)?(?:(?:jelasin|jelaskan)(?:\s+(?:yang|secara|dengan|pakai|pake|lebih|lengkap|detail|singkat|simpel|gampang|analogi|dong|ya))*|(?:dengan|pakai|pake)\s+analogi|(?:yang\s+)?lebih\s+(?:lengkap|detail|singkat|gampang))(?:\s+(?:dong|ya|bro|bre))*[\s?.!]*$/i;
 export function findAtlas(input, previousIntent) {
   const all = words(input);
   const text = all.join(" ");
   const depth = DEPTHS.find(([, re]) => re.test(text))?.[0] ?? "normal";
   if (previousIntent === "knowledge" && last && FOLLOW.test(text)) return { ...last, depth: depth === "normal" ? "lengkap" : depth };
-  const found = search(all);
+  const found = search(words(String(input).replace(TAIL, "")));
   return found && { ...found, depth };
 }
 

@@ -202,6 +202,21 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.7.0 — Stabilization & Memory Rehydration
+
+- Explain umum dipisah dari penjelasan hitungan; query Atlas majemuk dan relasi konsep diperbaiki.
+- Sampai 8 giliran (maks 24 jam) dipulihkan setelah reload.
+- Label gaya jadi “Kecocokan gaya”; aturan debug natural (Godot/Unity/game).
+
+## v6.6.0 — Auto-Tone Mirroring
+- Dropdown mode dihapus; gaya dipilih otomatis (`core/tone.js`, `core/auto.js`, `data/tone-rules.js`, `data/tone-packs.js`).
+- Override: \"pakai bahasa formal\", \"santai aja\", \"mode jawa\" (3 giliran).
+- Migrasi: pilihan mode lama di penyimpanan diabaikan.
+
+## v6.5.0 — Chaos Overdrive
+- Composer, echo entitas, topic graph, interjection, mood/chaos (`skills/echo.js`, `data/topic-graph.js`, `data/chaos-bank.js`).
+- Chaos tidak menyentuh math, Atlas, coding, atau krisis.
+
 ## v6.4.4 — Lexicon Engine
 - Kamus slang/kategori (`data/lexicon-id.js`), normalisasi hanya saat kalimat asli tidak kebaca.
 - Sudut jawaban bergiliran, ledger tersimpan 24 jam di Persistent Brain.

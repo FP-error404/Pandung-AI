@@ -34,7 +34,9 @@ const CODE_STRING = /(?<=(?:[=(\[{+]|\breturn)\s*)(["'`])(?:\\.|(?!\1)[^\\\n])*\
 
 // Mengembalikan [intent, nama aturan yang cocok] untuk "Bongkar Otak".
 const CONTEXT = /^(?:(?:kita|sekarang)\s+)?(?:lagi\s+)?(?:bahas|ngomongin|ngobrolin) apa\b[\s\w]{0,12}\??$/i;
-const EXPLAIN = /^(jelasin|jelaskan) (hasil|cara|hitungan)(nya)?\b|^(?:(?:terus|trus|lalu)\s+)?(?:gimana\s+)?(?:cara|langkah)\s*(?:ngerjain|ngitung|hitung|kerjain)(?:nya)?\b/i;
+const EXPLAIN = /^(?:(?:terus|trus|lalu|coba|tolong)\s+)?(?:(?:jelasin|jelaskan)\s+(?:hasil(?:nya)?|hitungan(?:nya)?|cara(?:nya)?(?:\s+(?:ngerjain|ngitung|hitung|kerjain)(?:nya)?)?)|(?:gimana\s+)?(?:cara|langkah)\s*(?:ngerjain|ngitung|hitung|kerjain)(?:nya)?)(?:\s+(?:tadi|itu|dong|ya|bre|bro|sih))*[\s?.!]*$/i;
+const GENERAL_EXPLAIN = /^(?:(?:tolong|coba)\s+)?(?:jelasin|jelaskan)\s+(?!lebih\b).{3,}/i;
+const DEV = /\b(godot|unity|gdscript|roblox|bantu(?:in)? debug|debugging|(?:bikin|buat)(?:in)? game)\b|\bplayer(?:nya)? (?:gak|ga|nggak|tidak) (?:bisa )?(?:bergerak|gerak|jalan)|\b(kode|script|program|game|aplikasi|web|tombol)(?:nya|ku| gue| saya)?\b.*\b(?:(?:gak|ga|nggak|tidak) (?:mau |bisa )?(?:jalan|muncul|respon|bergerak)|error|bug)\b/i;
 const WORKSHOP = /\b(bikin(in)?|buat(in)?|contoh|buka)\b.*\b(workshop|editor|playground|tombol neon|counter|kartu)\b/i;
 const LEARN = /\b((mau|pengen|ingin) belajar|belajar .*dari nol|ajarin|ajari|kuis|latihan|buka academy)\b/i;
 
@@ -64,7 +66,9 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (ROAST.test(text)) return ["roasting", "ROAST"];
   if (LEARN.test(text)) return ["learn", "LEARN"];
   if (!payload && detectOpinion(text)) return ["opinion_followup", detectOpinion(text).rule];
+  if (!payload && DEV.test(text)) return ["codeask", "DEV_NATURAL"];
   if (!payload && findAtlas(text, previousIntent)) return ["knowledge", "ATLAS"];
+  if (!payload && GENERAL_EXPLAIN.test(text)) return ["unknown", "penjelasan umum"];
   const casual = payload ? null : detectCasual(text, previousIntent);
   if (casual === "lanjut" || casual === "answer") return ["casual", `casual:${casual}`];
   if (focus.intent && isFollowUp(text)) return ["followup", "FOLLOW_WORDS + fokus"];

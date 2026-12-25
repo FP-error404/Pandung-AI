@@ -27,13 +27,7 @@
           <span class="badge-dot" aria-hidden="true"></span>
           <span id="micin-label">Micin Lv.0</span>
         </div>
-        <label class="sr-only" for="language-mode">Mode bahasa</label>
-        <select id="language-mode" class="language-select">
-          <option value="badung">Badung</option>
-          <option value="sopan">Sopan</option>
-          <option value="jawa">Jawa</option>
-          <option value="gaul">Gaul 😎</option>
-        </select>
+        <span id="tone-indicator" class="tone-indicator" aria-live="polite">Gaya: Santai (Auto)</span>
       </div>
     </header>
 
@@ -51,7 +45,7 @@
           <div class="welcome-emoji" aria-hidden="true">🎋</div>
           <div>
             <strong>Selamat datang!</strong>
-            <p>Pilih mode bahasa, lalu mulai ngobrol. Semua jawaban diproses langsung di browser tanpa LLM dan tanpa API.</p>
+            <p>Langsung ngobrol aja, gaya balasan menyesuaikan otomatis. Semua jawaban diproses langsung di browser tanpa LLM dan tanpa API.</p>
           </div>
         </div>
       </div>
@@ -95,7 +89,9 @@
     import { initPanels, runActions } from "./ui/panels.js";
     import { initBrain, exportBrain, importBrain, brainSettled } from "./core/brain.js";
     import { knowledgeReady, loadKnowledge } from "./core/knowledge.js";
-    import { proses, getMicinLevel, getLangPack, getTransition, getSavedMode, saveMode, restoreContext } from "./core/engine.js";
+    import { prosesAuto, restoreAutoTone } from "./core/auto.js";
+    import { toneState } from "./core/tone.js";
+    import { getMicinLevel, getLangPack, getTransition, restoreContext } from "./core/engine.js";
 
     const chatLog = document.querySelector("#chat-log");
     const chatForm = document.querySelector("#chat-form");
@@ -104,8 +100,7 @@
     const micinLabel = document.querySelector("#micin-label");
     const sendButton = document.querySelector("#send-button");
 
-    languageMode.value = getSavedMode() ?? languageMode.value;
-    let activeMode = languageMode.value;
+        let activeMode = "badung";
 
     function updateMicinBadge() {
       micinLabel.textContent = `Micin Lv.${getMicinLevel()}`;
@@ -224,7 +219,7 @@
       box.className = "trace-box";
       box.hidden = true;
       box.textContent = trace.map((t, i) =>
-        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}${t.aturanOpini ? `\nTopik aktif: ${t.activeTopic}\nPakai konteks: ${t.contextUsed ? "ya" : "tidak"}${t.mythId ? `\nMitos: ${t.mythId}` : ""}` : ""}${t.kategori ? `\nKategori: ${t.kategori}` : ""}${t.sudut ? `\nSudut: ${t.sudut}` : ""}${t.konsep ? `\nKonsep: ${t.konsep}` : ""}${t.skor ? `\nSkor: ${t.skor}` : ""}${t.detail ? `\nDetail: ${t.detail}` : ""}`
+        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}${t.aturanOpini ? `\nTopik aktif: ${t.activeTopic}\nPakai konteks: ${t.contextUsed ? "ya" : "tidak"}${t.mythId ? `\nMitos: ${t.mythId}` : ""}` : ""}${t.auto ? Object.entries(t.auto).map(([k, v]) => `\n${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("") : ""}${t.mood ? `\nMood: ${t.mood}\nChaos: ${t.chaos}\nKonteks: ${t.ledger}` : ""}${t.entitas ? `\nEntitas echo: ${t.entitas}` : ""}${t.node ? `\nNode graph: ${t.node}` : ""}${t.kategori ? `\nKategori: ${t.kategori}` : ""}${t.sudut ? `\nSudut: ${t.sudut}` : ""}${t.konsep ? `\nKonsep: ${t.konsep}` : ""}${t.skor ? `\nSkor: ${t.skor}` : ""}${t.detail ? `\nDetail: ${t.detail}` : ""}`
       ).join("\n\n") + "\n\nDijawab aturan lokal, tanpa LLM.";
       content.append(makeButton("🧠 Kok bisa?", () => { box.hidden = !box.hidden; }), box);
     }
@@ -235,6 +230,11 @@
       notice.textContent = text;
       chatLog.append(notice);
       scrollToLatest();
+    }
+
+    function showTone() {
+      const { tone, confidence, roastActive, overrideLeft } = toneState;
+      document.querySelector("#tone-indicator").textContent = `Gaya: ${tone[0].toUpperCase() + tone.slice(1)} (Auto) · Kecocokan gaya: ${confidence}%${roastActive ? " · Roast: ON" : ""}${overrideLeft ? ` · Override: ${overrideLeft}` : ""}`;
     }
 
     function renderWelcome(mode) {
@@ -260,7 +260,7 @@
         picker.addEventListener("change", async () => {
           let ok = false;
           try { const file = picker.files[0]; ok = file.size < 200000 && importBrain(JSON.parse(await file.text())); } catch {}
-          if (ok) { languageMode.value = activeMode = getSavedMode() ?? activeMode; picker.remove(); }
+          if (ok) { restoreAutoTone(); showTone(); picker.remove(); }
           appendNotice(ok ? "🧠 Otak berhasil diimpor." : "⚠️ File itu bukan otak Pandung yang valid.");
         });
         chatLog.append(picker);
@@ -268,11 +268,11 @@
       }
     }
 
-    queueMicrotask(() => brainSettled().then(restoreContext));
+    queueMicrotask(() => brainSettled().then(() => { restoreContext(); restoreAutoTone(); showTone(); }));
     initBrain(({ ok, backend, count }) => {
       brainBadge.textContent = ok ? "🧠 Aktif" : "🧠 Gagal";
       brainBadge.title = `Memori ${ok ? "aktif" : "gagal disimpan"} · ${backend} · ${count} giliran`;
-    }).then(() => { languageMode.value = activeMode = getSavedMode() ?? activeMode; });
+    });
 
     function sendMessage(rawText) {
       const userText = rawText.trim();
@@ -287,12 +287,13 @@
 
       const mode = activeMode;
       const reply = () => {
-      const response = proses(userText, mode);
+      const response = prosesAuto(userText);
+      showTone();
       appendMessage("bot", response.text, response.code || null, response.trace);
       if (response.actions) { runActions(response.actions.filter((a) => !a.type.startsWith("brain-"))); response.actions.forEach(brainAction); }
       updateMicinBadge();
 
-      if ((activeMode !== "sopan") && typeof navigator.vibrate === "function") {
+      if ((toneState.tone === "santai") && typeof navigator.vibrate === "function") {
         navigator.vibrate([24, 28, 24]);
       }
 
@@ -323,13 +324,6 @@
       messageInput.style.height = `${Math.min(messageInput.scrollHeight, 150)}px`;
     });
 
-    languageMode.addEventListener("change", () => {
-      activeMode = languageMode.value;
-      saveMode(activeMode);
-      const pack = getLangPack(activeMode);
-      appendNotice(`Mode bahasa diganti ke: ${pack.label}.`);
-      appendMessage("bot", getTransition(activeMode));
-    });
 
     document.querySelectorAll(".quick-chip").forEach((chip) => {
       chip.addEventListener("click", () => {

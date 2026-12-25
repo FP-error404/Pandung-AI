@@ -694,3 +694,5 @@ button {
 .run-gate { margin-top: 8px; padding: 10px 12px; border: 1px solid #e63946; border-radius: 10px; font-size: .8rem; }
 .run-gate[hidden] { display: none; }
 .run-gate .copy-button:disabled { opacity: .4; cursor: not-allowed; }
+
+.tone-indicator { font-size: .72rem; opacity: .8; text-align: right; }

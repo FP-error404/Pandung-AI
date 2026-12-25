@@ -43,8 +43,7 @@
     "detailed": "Natrium terutama dari pelapukan batuan, klorida banyak dari gas vulkanik dan ventilasi dasar laut; keduanya menumpuk dalam waktu sangat lama."
    },
    "related": [
-    "salinitas",
-    "mineral_terlarut"
+    "science.tides"
    ],
    "confidence": 1,
    "analogy": "panci air garam direbus: airnya hilang, garamnya tinggal"
@@ -115,8 +114,7 @@
     "detailed": "Makin panas, makin banyak molekul lepas dan tekanan uap naik. Jadi 100°C bukan angka mutlak, tapi bergantung pada tekanan."
    },
    "related": [
-    "titik_didih",
-    "tekanan_uap"
+    "science.ice_floats"
    ],
    "confidence": 1,
    "analogy": "tutup panci terdorong saat uapnya sudah cukup kuat"
@@ -141,7 +139,7 @@
     "detailed": "Orbit Bulan miring sekitar 5° terhadap orbit Bumi, jadi gerhana tidak terjadi tiap bulan. Jangan melihat gerhana matahari tanpa pelindung khusus."
    },
    "related": [
-    "science.moonlight"
+    "science.water_boil"
    ],
    "confidence": 1,
    "analogy": "tanganmu menutupi lampu sampai muncul bayangan"
@@ -164,8 +162,7 @@
     "detailed": "Tiap warna dibiaskan dengan sudut sedikit berbeda (dispersi), sehingga warnanya terpisah."
    },
    "related": [
-    "pelangi",
-    "dispersi"
+    "science.sky_blue"
    ],
    "confidence": 1,
    "analogy": "prisma kaca memecah cahaya jadi warna-warni"
@@ -259,8 +256,7 @@
     "detailed": "Ikatan hidrogen menyusun es dalam kisi terbuka sehingga volumenya membesar saat membeku."
    },
    "related": [
-    "massa_jenis",
-    "anomali_air"
+    "science.water_boil"
    ],
    "confidence": 1,
    "analogy": "gabus mengapung karena lebih ringan untuk ukuran yang sama"

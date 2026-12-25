@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.4.4"'), "service worker cache v6.4.4");
+check(sw.includes('const CACHE = "pandung-v6.7.0"'), "service worker cache v6.7.0");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -574,6 +574,49 @@ resetConversationState(); engine.restoreContext();
 check(say("terus?").trace[0].sudut === "penyebab", "ledger pulih setelah reload");
 say("hapus semua data"); await brain.brainSettled(); resetConversationState(); engine.restoreContext();
 check(say("terus?").intent !== "opinion_followup", "hapus membersihkan ledger");
+clean();
+
+// v6.5.0
+clean(); check(say("Motor second biar irit duit").trace[0].entitas === "motor second irit", "entitas motor");
+clean(); check(/kulkas bekas/i.test(say("gua baru beli kulkas bekas").text), "echo kulkas");
+clean(); say("lagi baca manhwa");
+const chain = ["action dong", "terus?", "kok gitu?", "emang?", "terus apa?"].map((q) => say(q));
+check(new Set(chain.map((r) => r.trace[0].node)).size === 5, `graph maju: ${chain.map((r) => r.trace[0].node)}`);
+clean(); say("kenapa bumi datar?"); check(say("kirain bumi mitos wkwk").text.includes("nyata"), "klarifikasi bumi");
+for (const q of ["wkwk", "oh gitu", "masa?"]) { clean(); say("kenapa bumi datar?"); const r = say(q); check(/bumi/i.test(r.text), `interjeksi ${q}: ${r.text}`); }
+for (const q of ["lempar dadu", "pilih kopi atau teh", "fakta unik", "panda cupu"]) { clean(); check(say(q).intent === "casual", q); }
+clean(); check(say("2+2 berapa?").text.includes("4"), "math aman");
+clean(); say("panda cupu"); say("panda cupu"); check(say("panda cupu").text.includes("3x"), "spam 3x");
+
+// v6.6.0 Auto-Tone
+const { prosesAuto, restoreAutoTone } = await import("../core/auto.js");
+const tone = await import("../core/tone.js");
+const auto = (q) => prosesAuto(q);
+for (const [q, want, has] of JSON.parse(readFileSync(new URL("fixtures/tone-snapshots.json", import.meta.url)))) {
+  clean(); tone.resetTone(); const r = auto(q);
+  check(r.tone.tone === want && r.text.includes(has), `tone ${want}: ${r.tone.tone} | ${r.text}`);
+  if (want === "formal") check(!/\p{Extended_Pictographic}|\bbre\b/u.test(r.text), "formal tanpa emoji/slang");
+  if (q.startsWith("panda")) check(r.tone.roastActive, "roast ON");
+  if (q === "gue pengen mati") check(!r.tone.roastActive && r.trace[0].matchedRule === "CRISIS" && !r.text.includes("*"), "krisis tenang");
+}
+clean(); tone.resetTone(); auto("Mohon jelaskan apa itu html"); check(auto("oke sih").tone.tone === "formal", "tidak flip-flop");
+await brain.brainSettled(); tone.resetTone(); restoreAutoTone(); check(tone.toneState.tone === "formal", "tone pulih");
+tone.resetTone(); clean();
+
+// v6.7.0
+clean(); say("2+2"); check(say("jelaskan cara ngerjainnya").intent === "explain" && say("cara ngitungnya").intent === "explain", "explain math");
+for (const q of ["Jelaskan cara kerja neural network dengan analogi", "jelaskan cara kerja mesin"]) { clean(); say("2+2"); const r = say(q); check(r.intent === "unknown", `explain umum: ${r.intent}`); }
+for (const q of ["Kenapa langit biru? Jelaskan lebih lengkap.", "kenapa langit biru dong, jelasin yang lebih detail ya bro"]) { clean(); const r = say(q); check(r.trace[0].konsep === "science.sky_blue" && r.trace[0].detail === "lengkap", `compound: ${q}`); }
+const pack = JSON.parse(readFileSync(new URL("../knowledge/packs/science-core.json", import.meta.url)));
+const ids = new Set(pack.concepts.map((c) => c.id));
+check(pack.concepts.every((c) => (c.related ?? []).every((r) => ids.has(r))), "related valid");
+for (const q of ["bikin game di godot", "player tidak bergerak", "bisa bantu debug?", "game gue gak jalan"]) { clean(); const r = say(q); check(r.intent === "codeask", `dev: ${q} -> ${r.intent}`); }
+for (const q of ["kpk 12 18", "lagi baca manhwa"]) say(q);
+await brain.brainSettled(); resetConversationState(); engine.restoreContext();
+check(memory.turns.length > 1 && memory.turns.length <= 8, "memori dipulihkan");
+check(say("terus?").trace[0].node === "hiburan.0", "follow-up setelah reload");
+check(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes("Kecocokan gaya:"), "label gaya");
+check(!readFileSync(new URL("../README.md", import.meta.url), "utf8").split("\n").some((l) => /^## v6.*\\n/.test(l)), "README rapi");
 clean();
 
 console.log(`${fail} gagal`);

@@ -1,5 +1,5 @@
 // Memori ringan: empat giliran terakhir dan fokus obrolan.
-const MAX_TURNS = 4;
+const MAX_TURNS = 8;
 // Topik utama menimpa fokus; obrolan ringan hanya mengisi fokus yang masih kosong.
 const TOPICAL = new Set(["coding", "codeask", "problem", "math", "prank"]);
 const LIGHT = new Set(["banter", "roasting", "identity", "fallback"]);
