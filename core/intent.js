@@ -10,9 +10,10 @@ import { detectTool } from "../tools/pocket.js";
 import { detectCasual } from "../skills/casual.js";
 import { findAtlas, findTopic } from "../skills/knowledge.js";
 import { detectOpinion } from "../skills/opinion.js";
+import { isPrankNgerjain, isMathHelp } from "../skills/guard.js";
 import { detectVault } from "./profile-memory.js";
 
-const PRANK = /\b(prank|ngeprank|ngerjain|jailin|usil|tipuan lucu|fake error)\b/i;
+const PRANK = /\b(prank|ngeprank|jailin|usil|tipuan lucu|fake error)\b/i;
 const CODE_ACTION = /\b(cek|periksa|priksa|debug|debugging|review|perbaiki|benerin|analisis)\b/i;
 const CODE_TOPIC = /\b(kode|code|coding|javascript|typescript|python|html|css|fungsi|function|syntax)\b|\b[\w-]+\.(js|html|css|py|kt)\b|\b\w+\(\)/i;
 const PROBLEM = /\b(error|bug|salah|rusak|crash|ngadat)\b/i;
@@ -62,8 +63,9 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (!payload && detectVault(text)) return ["vault", "perintah Memory Vault"];
   if (RECALL.test(text)) return ["recall", "RECALL"];
   if (payload && (CODE_ACTION.test(text) || !PRANK.test(text))) return ["coding", "hasCodePayload"];
-  if (PRANK.test(text)) return ["prank", "PRANK"];
+  if (PRANK.test(text) || isPrankNgerjain(text)) return ["prank", "PRANK"];
   if (ROAST.test(text)) return ["roasting", "ROAST"];
+  if (!payload && isMathHelp(text)) return ["math_help_request", "MATH_HELP"];
   if (LEARN.test(text)) return ["learn", "LEARN"];
   if (!payload && detectOpinion(text)) return ["opinion_followup", detectOpinion(text).rule];
   if (!payload && DEV.test(text)) return ["codeask", "DEV_NATURAL"];

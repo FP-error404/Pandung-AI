@@ -1,7 +1,8 @@
 import { GRAPH, TWISTS } from "../data/topic-graph.js";
-import { CARE, COMEBACKS, FACTS, MOODS, REASONS } from "../data/chaos-bank.js";
+import { CARE, FACTS, MOODS, REASONS } from "../data/chaos-bank.js";
 import { ASKS } from "../data/lexicon-id.js";
 import { lexiconHit } from "./statement.js";
+import { guardRule, guardReply, correctionReply } from "./guard.js";
 import { compose, any } from "../core/composer.js";
 import { ledger } from "../core/context.js";
 
@@ -10,7 +11,7 @@ export let convo = fresh();
 export const resetConvo = () => { convo = fresh(); };
 export const dropTopic = () => Object.assign(convo, { topic: null, key: null, used: [], idle: 0 });
 
-const SKIP = new Set("aku gue gua lu kamu saya tadi baru lagi abis habis udah mau pengen beli liat lihat punya dapet nemu ada itu ini yang biar buat sama di ke dari nih dong sih bre aja banget terus juga soal tentang cerita kemarin sekarang besok pagi siang malam hari lalu dan atau tapi karena kalau kalo si sang seekor sebuah baca main nonton makan minum".split(" "));
+const SKIP = new Set("pandung panda bukan gitu salah batal cancel kok aku gue gua lu kamu saya tadi baru lagi abis habis udah mau pengen beli liat lihat punya dapet nemu ada itu ini yang biar buat sama di ke dari nih dong sih bre aja banget terus juga soal tentang cerita kemarin sekarang besok pagi siang malam hari lalu dan atau tapi karena kalau kalo si sang seekor sebuah baca main nonton makan minum".split(" "));
 const ATTRS = new Set("second bekas irit murah mahal rusak oren lemot gede kecil".split(" "));
 const keyOf = (w) => Object.keys(GRAPH).find((k) => GRAPH[k].keys.split(" ").includes(w));
 
@@ -24,6 +25,8 @@ export function extract(text) {
 
 const INTERJECT = /^(?:o+h+|oh gitu|gitu ya|gitu|hm+|hah|(?:wk){2,}[wk]*|(?:(?:wk){2,}[wk]* )?bener juga|anjir|gila|masa|masa sih|masa iya|beneran|serius|yaudah|sip|oke|lah kok|aduh|yaelah)$/;
 const NEXT = /^(?:terus|terus apa|trus|kok gitu|kok bisa|emang|contohnya|beneran|lanjut)$/;
+// Pertanyaan, koreksi, atau instruksi: tanpa bumbu absurd.
+const CLEAR = /\?|\b(bukan|salah|batal|tolong|bantu\w*|jelasin|hitung|cek|serius)\b/i;
 const SERIOUS = /\b(mati|meninggal|sakit|opname|kecelakaan|dipecat|putus|sedih|nangis|kehilangan|ditipu|kemalingan)\b/;
 const plain = (t) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -35,11 +38,14 @@ export function seedConvo(text) {
 // Aturan obrolan bebas. null = biarkan aturan lama yang menjawab.
 export function route(input, intent) {
   const t = plain(input);
+  // Perintah dan hitungan yang jelas tidak boleh ditimpa obrolan bebas.
+  if (["math", "coding", "tool", "item", "vault", "brain", "mission", "missionctl", "explain", "knowledge", "math_help_request", "prank", "recall"].includes(intent)) return null;
+  const guarded = guardRule(t);
+  if (guarded) return guarded;
   if (/^(lempar dadu|roll|undi nasib)$/.test(t)) return "DADU";
   if (/^pilih .+ atau .+/.test(t)) return "PILIH";
   if (/^(spill fakta|fakta unik)/.test(t)) return "FAKTA";
   if (/^(pandung )?lagi ngelamun$/.test(t)) return "NGELAMUN";
-  if (/\b(panda cupu|bot jelek|dasar panda)\b/.test(t)) return "SINDIR";
   if (/\b(kamu|lu|lo) (gak|ga|nggak) (ngerti|paham)\b/.test(t)) return "NGERTI";
   if (ledger.ref?.myth && /\b(kirain|jadi)\b.*\b(mitos|beneran|ada|nyata)\b/.test(t)) return "KLARIFIKASI";
   const topic = convo.topic ?? ledger.activeTopic;
@@ -51,14 +57,15 @@ export function route(input, intent) {
   return null;
 }
 
-export function talk(rule, input, mode) {
+export function talk(rule, input, mode, previous) {
   const t = plain(input), santai = !["sopan", "jawa"].includes(mode), topic = convo.topic ?? ledger.activeTopic;
   let text, node, entity;
   if (rule === "DADU") { const n = 1 + Math.floor(Math.random() * 20); text = `🎲 Dadu d20 menggelinding... dapet ${n}! ${n > 14 ? "Semesta merestui." : n > 6 ? "Nasib lumayan, jangan ngelunjak." : "Mending rebahan dulu."}`; }
   else if (rule === "PILIH") { const m = input.match(/pilih\s+(.+?)\s+atau\s+(.+?)[?.!]*$/i); const one = m ? any([m[1], m[2]]) : "yang pertama"; text = `Gue pilih ${one}, ${any(REASONS)}.`; }
   else if (rule === "FAKTA") text = `Fakta receh panda: ${any(FACTS)}`;
   else if (rule === "NGELAMUN") text = `...hah? Iya, lagi ngelamun soal bambu raksasa. Micin Level: ${1 + Math.floor(Math.random() * 10)}/10.`;
-  else if (rule === "SINDIR") text = any(COMEBACKS);
+  else if (rule === "SELF" || rule === "BAMBU") text = guardReply(rule, mode);
+  else if (rule === "KOREKSI") { dropTopic(); text = correctionReply(previous, mode); }
   else if (rule === "NGERTI") text = "Jujur, sebagian belum nyantol di otak if-else gue. Kasih satu detail: bendanya apa, atau kejadiannya apa?";
   else if (rule === "KLARIFIKASI") text = ledger.ref.myth === "flat_earth" ? "Bumi-nya nyata bre, yang mitos itu klaim datarnya 😂" : `Topiknya nyata, yang dibahas mitos itu klaimnya soal ${ledger.activeTopic} 😂`;
   else if (rule === "INTERJECT") text = /masa|serius|beneran/.test(t) ? `Iya, soal ${topic} tadi serius. Gue cuma if-else, tapi jujur 😂 Bagian mana yang bikin ragu?` : `${any(["Nah kan 😎", "Hehe, gitu deh.", "Panda manggut-manggut.", "Iya, begitulah hidup.", "Sip, masuk catatan bambu."])} Mau lanjut bahas ${topic} atau ganti?`;
@@ -77,7 +84,7 @@ export function talk(rule, input, mode) {
       const cat = lexiconHit(t);
       const line = (found.attrs.length ? null : ASKS[found.main] ?? (cat?.word === found.main ? ASKS[cat.kategori] : null))?.[mode === "sopan" ? 1 : mode === "jawa" ? 2 : 0]?.replaceAll("{w}", found.main).replace(/^(Oh|Wah|Wih),\s*/, "");
       const label = entity[0].toUpperCase() + entity.slice(1);
-      text = compose(mode, line ? line : `${label}${santai ? any(["? Semoga kondisinya nggak bikin kaget 😂", "? Panda langsung pasang kuping.", "? Ada bau-bau cerita.", "? Jangan-jangan ini awal saga."]) : "."}`);
+      text = compose(mode, CLEAR.test(input), line ? line : `${label}${santai ? any(["? Semoga kondisinya nggak bikin kaget 😂", "? Panda langsung pasang kuping.", "? Gue simak.", "? Cerita baru nih."]) : "."}`);
     }
   }
   if (mode === "gaul") text = text.replace(/\bbre\b/g, "bestie").replace(/\blu\b/g, "lo");
@@ -96,6 +103,7 @@ export function flavor(input, result, rule, intent, mode) {
     convo.nextMood = convo.turn + 4 + Math.floor(Math.random() * 5);
   }
   let chaos = false;
+  if (CLEAR.test(input) || rule === "KOREKSI") convo.lastChaos = convo.turn;
   const safe = ["ECHO", "GRAPH", "INTERJECT", "LEXICON"].includes(rule) && !SERIOUS.test(t) && !["sopan", "jawa"].includes(mode);
   if (safe && convo.turn - convo.lastChaos > 3 && Math.random() < 0.23) { result.text += `\n${MOODS[convo.mood]}`; convo.lastChaos = convo.turn; chaos = true; }
   if (convo.repeat >= 3 && !["math", "coding", "knowledge"].includes(intent) && rule !== "CRISIS") result.text = `Ini udah ${convo.repeat}x pesan yang sama lho 👀\n${result.text}`;

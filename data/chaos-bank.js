@@ -1,6 +1,6 @@
 const s = (t) => t.split("|");
 export const SLOTS = {
-  santai: { open: s("Wih,|Buset,|Oalah,|Hmm,|Anjay,|Waduh,|Loh,|Eh,|Nah,|Aha,"), absurd: s("Panda mencium aroma drama.|Gue catet di daun bambu.|Ini levelnya gosip Warung Mak.|Micin gue naik setengah sendok.|Gue hampir keselek bambu.|Mak warung pasti punya pendapat.|Intel panda lagi nyimak.|Stok kaget gue tinggal satu."), ask: s("Terus gimana?|Spill lanjutannya dong.|Ada plot twist-nya nggak?|Lu sendiri ngerasanya gimana?|Awal ceritanya dari mana?|Yang paling seru bagian apa?") },
+  santai: { open: s("Wih,|Buset,|Oalah,|Hmm,|Anjay,|Waduh,|Loh,|Eh,|Nah,|Aha,"), absurd: s("Gue catet di daun bambu.|Mak warung pasti punya pendapat.|Intel panda lagi nyimak.|Panda manggut pelan.|Ini masuk arsip warung.|Kuping bulat gue siaga.|Gue sambil selonjoran nih.|Micin gue masih aman."), ask: s("Terus gimana?|Spill lanjutannya dong.|Ada plot twist-nya nggak?|Lu sendiri ngerasanya gimana?|Awal ceritanya dari mana?|Yang paling seru bagian apa?") },
   sopan: { open: s("Oh,|Baik,|Menarik,|Wah,|Saya paham,|Begitu ya,"), absurd: s("Saya catat dengan saksama.|Panda pun ikut menyimak.|Ini layak diceritakan lengkap."), ask: s("Bagaimana kelanjutannya?|Boleh diceritakan lebih rinci?|Apa bagian yang paling berkesan?|Bagaimana menurut Anda?") },
   jawa: { open: s("Wah,|Oalah,|Lho,|Hmm,|Walah,|Nah,"), absurd: s("Panda melu nyimak iki.|Tak catet ning godhong pring.|Mak warung mesti ngerti iki."), ask: s("Terus piye?|Critakno maneh, Lur.|Sing paling seru endi?|Awale piye?") }
 };

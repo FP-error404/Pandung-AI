@@ -28,7 +28,7 @@ export function prosesAuto(input) {
     if (pack.close) res.text += `\n${pack.close}`;
     if (toneState.roastActive && toneState.tone === "santai") res.text = `Cupu katanya? Nih buktinya 😎\n${res.text}`;
   } else if (p.override && String(input).trim().split(/\s+/).length <= 5) res.text = pack.ack;
-  else if (!crisis && !res.code && !["math", "coding", "codeask", "problem", "vault", "tool", "item", "brain"].includes(res.intent)) {
+  else if (!crisis && !res.code && !["math", "coding", "codeask", "problem", "math_help_request", "vault", "tool", "item", "brain"].includes(res.intent)) {
     if (key() === "krama" || key() === "formal") {
       if (res.intent === "greeting") res.text = pack.greet;
       else if (["fallback", "unknown"].includes(res.intent)) res.text = pack.unknown;
@@ -37,6 +37,7 @@ export function prosesAuto(input) {
       else res.text = pack.other;
     } else if (key() === "sopan") res.text = formalize(res.text).replace(/\bAnda\b/g, "Kak");
   }
+  if (res.intent === "math_help_request" && key() === "krama") res.text = "Nggih. Mangga soalipun dipun kirim, kula biyantu ngetang.";
   if (res.actions?.some((a) => a.type === "wipe")) resetTone();
   else saveTone({ ...toneState });
   const trace = { tone: toneState.tone, ...info, register: toneState.tone === "jawa" ? toneState.register : "-", roastActive: toneState.roastActive, overrideTurnsRemaining: toneState.overrideLeft, "Kecocokan gaya": `${toneState.confidence}%`, rawScores: p.raw, normalizedScores: p.normalized, activeTopic: ledger.activeTopic ?? "-" };
