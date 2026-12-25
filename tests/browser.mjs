@@ -1,0 +1,151 @@
+// Tes UI di Chromium. Opsional: butuh Playwright (npm i -D playwright && npx playwright install chromium).
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { extname, join, normalize } from "node:path";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json" };
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^[/\\]+/, "") || "index.html";
+  try {
+    const body = await readFile(join(ROOT, path));
+    res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream" }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+const url = `http://127.0.0.1:${server.address().port}/`;
+
+let fail = 0;
+const check = (ok, label) => { if (!ok) fail++; console.log(ok ? "OK  " : "GAGAL", label); };
+const browser = await chromium.launch();
+const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const page = await context.newPage();
+page.setDefaultTimeout(8000);
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+
+const say = async (text) => {
+  await page.fill("#message-input", text);
+  await page.press("#message-input", "Enter");
+  return page.locator(".message-bot .message-text").last().innerText();
+};
+const closeDialog = async () => { if (await page.locator("dialog[open]").count()) await page.click("dialog[open] .panel-head > .copy-button"); };
+const btn = (name) => page.locator("dialog[open]").getByRole("button", { name, exact: true });
+const logText = () => page.locator("dialog[open] .panel-body .trace-box").first().innerText();
+const fillCode = async ({ html = "", css = "", js = "" }) => {
+  const areas = page.locator("dialog[open] textarea");
+  for (const [i, value] of [html, css, js].entries()) await areas.nth(i).fill(value);
+};
+const waitLog = (part) => page.waitForFunction((p) => document.querySelector("dialog[open] .panel-body .trace-box")?.innerText.includes(p), part, { timeout: 8000 }).then(() => true, () => false);
+
+try {
+  await page.goto(url);
+  await page.waitForSelector(".message-bot");
+
+  // Obrolan multi-giliran
+  check((await say("pasang timer")).includes("Timer berapa lama"), "bertanya durasi timer");
+  await say("25 menit");
+  await page.waitForSelector(".timer-bar:not([hidden])");
+  check((await page.locator(".timer-bar").innerText()).includes("2"), "timer tampil");
+  await say("hitung 25 x 4");
+  check((await say("terus dibagi 5")).includes("= 20"), "hitungan bersambung");
+  await page.locator(".message-bot").last().getByRole("button", { name: /Kok bisa/ }).click();
+  check((await page.locator(".message-bot").last().locator(".trace-box").innerText()).includes("Dipahami sebagai: 100 / 5"), "Kok bisa menampilkan hasil resolver");
+
+  // Misi: tanya jenis, lalu setujui lewat tombol panel
+  await say("bantu gue bikin website");
+  await say("1");
+  await page.waitForSelector("dialog[open]");
+  await btn("Jalankan").click();
+  check((await page.locator("dialog[open]").innerText()).includes("Disiapkan"), "misi dijalankan dari panel");
+  await closeDialog();
+
+  // Workshop: default aman
+  await page.locator(".tool-nav").getByRole("button", { name: /Workshop/ }).click();
+  await fillCode({ html: '<p id="p">halo</p><img src="x" onerror="console.log(\'BOCOR\')"><button onclick="console.log(\'BOCOR\')">tes</button>', js: 'console.log("dari worker", 1 + 1)' });
+  await btn("▶ Run aman (stop 3 dtk)").click();
+  check(await waitLog("dari worker 2"), "Run aman: JS jalan di worker");
+  const preview = page.frameLocator('dialog[open] iframe[title="Pratinjau tanpa skrip"]');
+  await preview.getByRole("button", { name: "tes" }).click();
+  await page.waitForTimeout(300);
+  check((await preview.locator("#p").innerText()) === "halo" && !(await logText()).includes("BOCOR"), "Run aman: skrip di HTML tidak jalan");
+
+  await fillCode({ js: "while (true) {}" });
+  await btn("▶ Run aman (stop 3 dtk)").click();
+  await page.waitForTimeout(500);
+  const t0 = Date.now();
+  await page.evaluate(() => 1);
+  check(Date.now() - t0 < 1000, "loop tanpa henti tidak membekukan halaman");
+  check(await waitLog("batas 3 detik"), "loop dimatikan setelah 3 detik");
+
+  await fillCode({ js: 'for (let i = 0; i < 100000; i++) postMessage({ pandung: "log", text: "x".repeat(5000) });' });
+  await btn("▶ Run aman (stop 3 dtk)").click();
+  check(await waitLog("terlalu banyak pesan"), "banjir postMessage dihentikan");
+  const rows = await page.locator("dialog[open] .panel-body .trace-box").first().locator("div").count();
+  check(rows <= 102 && (await logText()).length < 60000, `log dibatasi (${rows} baris)`);
+
+  await fillCode({ js: "document.title = 'x'" });
+  await btn("▶ Run aman (stop 3 dtk)").click();
+  await page.waitForFunction(() => document.querySelector("dialog[open]").innerText.includes("butuh halaman (DOM)"));
+  check(true, "kode DOM diarahkan ke Run interaktif");
+
+  // Run interaktif harus minta izin
+  await fillCode({ html: "<p>x</p>", js: 'console.log("interaktif jalan")' });
+  await btn("⚡ Run interaktif").dblclick();
+  await page.waitForTimeout(300);
+  check((await page.locator(".run-gate:visible").count()) === 1 && (await page.locator('dialog[open] iframe[title="Hasil kode"]').count()) === 0, "klik dobel tidak meloloskan");
+  await btn("Ya, jalankan tanpa batas waktu").click();
+  check(await waitLog("interaktif jalan"), "jalan setelah diizinkan");
+  await btn("⚡ Run interaktif").click();
+  check((await page.locator(".run-gate:visible").count()) === 0, "kode yang sama tidak ditanya lagi");
+  await fillCode({ js: "while (true) {}" });
+  await btn("⚡ Run interaktif").click();
+  check(await btn("Ya, jalankan tanpa batas waktu").isDisabled(), "kode berisiko: tombol terkunci");
+  await page.locator(".run-gate input").check();
+  check(await btn("Ya, jalankan tanpa batas waktu").isEnabled(), "terbuka setelah dicentang");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await btn("Batal").click();
+  check((await page.locator('dialog[open] iframe[title="Hasil kode"]').count()) === 0, "Batal tidak menjalankan");
+  await btn("Contoh counter").click();
+  await btn("⚡ Run interaktif").click();
+  const counter = page.frameLocator('dialog[open] iframe[title="Hasil kode"]');
+  await counter.getByRole("button").click();
+  check((await counter.getByRole("button").innerText()) === "Klik: 1", "contoh bawaan langsung interaktif");
+
+  // Academy
+  await closeDialog();
+  await page.locator(".tool-nav").getByRole("button", { name: /Academy/ }).click();
+  await btn("JavaScript").click();
+  await btn("Pandung").click();
+  check((await page.locator("dialog[open]").innerText()).includes("Benar!"), "kuis Academy");
+  await closeDialog();
+
+  // Penghapusan gagal lalu berhasil
+  await say("ingat nama gue Budi");
+  await page.evaluate(() => { window.realRemove = Storage.prototype.removeItem; Storage.prototype.removeItem = () => { throw new Error("x"); }; });
+  check((await say("hapus semua data")).includes("BELUM"), "gagal hapus dilaporkan di chat");
+  check((await page.locator("p[role=alert]").innerText()).includes("Penghapusan gagal"), "gagal hapus tampil di halaman");
+  await page.evaluate(() => { Storage.prototype.removeItem = window.realRemove; });
+  check((await say("hapus semua data")).includes("sudah dihapus"), "hapus berhasil");
+  check((await page.evaluate(() => Object.keys(localStorage).length)) === 0, "localStorage kosong");
+
+  // Offline lewat service worker
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForSelector(".message-bot");
+  await context.setOffline(true);
+  server.close();
+  await page.reload();
+  check((await say("2+2")).includes("= 4"), "jalan offline");
+
+  check(errors.length === 0, `tanpa error halaman ${errors.join(" | ")}`);
+} catch (error) {
+  check(false, `berhenti: ${error.message.split("\n")[0]}`);
+}
+await browser.close();
+server.close();
+console.log(`${fail} gagal`);
+process.exit(fail ? 1 : 0);

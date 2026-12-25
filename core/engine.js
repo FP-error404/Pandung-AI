@@ -1,0 +1,451 @@
+import badung from "../langs/id_badung.js";
+import sopan from "../langs/id_sopan.js";
+import jawa from "../langs/jawa.js";
+import { detectBanter } from "../skills/banter.js";
+import { calculateMath } from "../skills/math.js";
+import { analyzeCode } from "../skills/coding.js";
+import { pickPrank } from "../skills/prank.js";
+
+import gaul from "../langs/id_gaul.js";
+import { detectSmalltalk, SMALLTALK } from "../skills/smalltalk.js";
+import { detectVault, runVault, getName, loadProfile, saveProfile } from "./profile-memory.js";
+import { hasCodePayload } from "../skills/coding.js";
+import { findMission, createMission, decideMission, resetMissions } from "./mission.js";
+import { nextTurn, track, trackText, recall, resetEntities } from "./entities.js";
+import { resolveContext, detectItem, isMathContinuation } from "./context.js";
+import { dialogState, resetDialog, expect, takeAnswer } from "./dialog.js";
+import { explainError } from "../skills/errors.js";
+import { resetProfile } from "./profile-memory.js";
+import { resetPocket } from "../tools/pocket.js";
+import { resetLearner } from "../academy/academy.js";
+import { resetDraft } from "../workshop/sandbox.js";
+import { reportRemoval } from "./store.js";
+import { splitTasks, RUNNABLE, MAX_TASKS, COMMANDS, AND } from "./planner.js";
+import { detectTool, runTool, runItem } from "../tools/pocket.js";
+import { FACTS, findTopic } from "../skills/knowledge.js";
+import { SUBJECTS } from "../academy/academy.js";
+import { resolveIntent } from "./intent.js";
+import { memory, remember, lastProblem, resetMemory } from "./memory.js";
+import { getVoice } from "./voice.js";
+
+const LANGUAGES = Object.freeze({
+  badung,
+  sopan,
+  jawa,
+  gaul
+});
+
+const state = {
+  totalMsg: 0,
+  micin: 0,
+  topikTerakhir: null,
+  lastPick: Object.create(null)
+};
+
+function normalizeMode(mode) {
+  return Object.hasOwn(LANGUAGES, mode) ? mode : "badung";
+}
+
+function chooseNoRepeat(items, key) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return "";
+  }
+
+  const previousIndex = state.lastPick[key];
+  let candidates = items.map((value, index) => ({ value, index }));
+
+  if (candidates.length > 1 && Number.isInteger(previousIndex)) {
+    candidates = candidates.filter((candidate) => candidate.index !== previousIndex);
+  }
+
+  const selected = candidates[Math.floor(Math.random() * candidates.length)];
+  state.lastPick[key] = selected.index;
+  return selected.value;
+}
+
+function makeResponse(text, topic, code = null, extras = {}) {
+  if (topic) {
+    state.topikTerakhir = topic;
+  }
+
+  return {
+    text,
+    topic: topic || state.topikTerakhir,
+    code,
+    totalMsg: state.totalMsg,
+    micinLevel: state.micin,
+    ...extras
+  };
+}
+
+function getKeyword(text) {
+  const stopWords = new Set([
+    "aku", "saya", "kamu", "anda", "yang", "dan", "atau", "ini", "itu",
+    "dong", "deh", "nih", "sih", "aja", "tolong", "bisa", "buat", "gimana",
+    "bagaimana", "berapa", "hasil", "dari", "untuk", "dengan", "pandung",
+    "ai", "halo", "hai", "minta", "kasih", "jelaskan", "jelasin", "gue", "gua", "lagi",
+    "cari", "cara", "kalau", "kalo", "mau", "udah", "sudah", "nggak", "gak", "enggak",
+    "apa", "ada", "kok", "bre", "lur", "kowe", "sing", "arep", "piye"
+  ]);
+
+  const words = String(text)
+    .toLowerCase()
+    .match(/[a-zA-ZÀ-ÿ0-9_]{3,}/g) || [];
+
+  const keyword = words.find((word) => !stopWords.has(word));
+  return keyword || null;
+}
+
+function isLikelyCapsLock(text) {
+  const letters = String(text).match(/[A-Za-zÀ-ÿ]/g) || [];
+  if (letters.length < 8) {
+    return false;
+  }
+
+  const uppercaseCount = letters.filter((letter) => letter === letter.toUpperCase()).length;
+  return uppercaseCount / letters.length >= 0.78;
+}
+
+function makeFollowUp(pack, previousTopic) {
+  const response = pack.followUps[previousTopic] || pack.followUps.general;
+  return chooseNoRepeat(response, `follow-up:${previousTopic}`);
+}
+
+export function getLangPack(mode = "badung") {
+  return LANGUAGES[normalizeMode(mode)];
+}
+
+export function getMicinLevel() {
+  return state.micin;
+}
+
+export function getConversationState() {
+  return {
+    totalMsg: state.totalMsg,
+    micin: state.micin,
+    topikTerakhir: state.topikTerakhir,
+    memory: structuredClone(memory)
+  };
+}
+
+export function resetConversationState() {
+  state.totalMsg = 0;
+  state.micin = 0;
+  state.topikTerakhir = null;
+  state.lastMath = null;
+  state.lastPick = Object.create(null);
+  resetContext();
+}
+
+// Semua yang hanya hidup selama obrolan: memori, pertanyaan tertunda, dan entitas.
+function resetContext() {
+  resetMemory();
+  resetDialog();
+  resetEntities();
+}
+
+export function getTransition(mode) {
+  return getVoice(normalizeMode(mode)).transition;
+}
+
+const formatFindings = (findings) => findings.map((f, i) =>
+  `${i + 1}. ${f.severity === "warning" ? "⚠️" : "🔎"} ${f.message}${f.fix ? `\n   Saran: ${f.fix}` : ""}`
+).join("\n");
+
+function fill(text, pack) {
+  return text
+    .replaceAll("{nick}", getName() ?? chooseNoRepeat(pack.nicks, "nickname"))
+    .replaceAll("{micin}", String(state.micin));
+}
+
+function followUp(pack, voice) {
+  const { intent, entity, findings } = memory.focus;
+  if (["coding", "codeask", "problem"].includes(intent)) {
+    const about = entity ? `${voice.about} ${entity}: ` : "";
+    if (findings.length) {
+      return `${about}${voice.fixes}\n${findings.map((f, i) => `${i + 1}. ${f.fix}`).join("\n")}`;
+    }
+    return `${about}${intent === "problem" ? voice.needError : voice.needCode}`;
+  }
+  const list = pack.followUps[intent] || pack.followUps.general;
+  return `${voice.ack} ${chooseNoRepeat(list, `follow-up:${intent}`)}`;
+}
+
+function planMission(key) {
+  const mission = createMission(key);
+  return { text: `Misi "${mission.name}" gue susun jadi ${mission.steps.length} langkah. Cek dulu, terus jawab "ya" atau pencet Jalankan.${mission.saved ? "" : "\n⚠️ Rencana ini belum tersimpan permanen."}`,
+    action: { type: "mission" }, entities: { proyek: mission.name }, ask: "confirm" };
+}
+
+function controlMission(approve) {
+  const mission = decideMission(approve);
+  if (!mission) return { text: "Nggak ada misi yang nunggu konfirmasi." };
+  if (!mission.saved) return { text: `⚠️ Misi "${mission.name}" belum tersimpan permanen. Jangan tutup halaman; cek penyimpanan browser${mission.status === "waiting" ? ', lalu jawab "ya" buat coba lagi' : ""}.`, action: { type: "mission" }, ask: mission.status === "waiting" ? "confirm" : undefined };
+  return { text: mission.status === "prepared" ? `Misi "${mission.name}" udah disiapin. Sisanya lu kerjain lewat checklist.` : "Misi dibatalkan.", action: { type: "mission" } };
+}
+
+function checkCode(input, pack) {
+  const { findings, language } = analyzeCode(input);
+  const text = findings.length ? `${pack.coding.found}\n${formatFindings(findings)}` : pack.coding.clean;
+  return { text, extras: { findings, detectedLanguage: language } };
+}
+
+const explained = (finding) => ({ text: `${finding.message}\nSaran: ${finding.fix}`, extras: { findings: [finding] } });
+
+function describeContext() {
+  const list = recall("daftar");
+  const known = [["Topik", recall("topik")], ["Mapel", recall("mapel")], ["File", recall("file")], ["Fungsi", recall("fungsi")],
+    ["Angka terakhir", recall("angka")], ["Proyek", recall("proyek")], ["Daftar", list && `${list.titles.length} ${list.kind === "tasks" ? "tugas" : "catatan"}`]]
+    .filter(([, value]) => value !== null && value !== undefined);
+  return known.length ? `Yang lagi nempel di obrolan:\n${known.map(([name, value]) => `• ${name}: ${value}`).join("\n")}` : "Belum ada hal spesifik yang lagi kita bahas.";
+}
+
+// Pertanyaan lanjutan selalu pakai gaya bahasa yang aktif.
+const withQuestion = (result, voice) => (result.ask && !result.text ? { ...result, text: voice[`ask_${result.ask}`] } : result);
+
+// Jawaban atas pertanyaan yang tadi diajukan Pandung.
+function fillSlot({ kind, action, value }, input, pack, voice) {
+  if (action === "cancel") {
+    return { intent: "slot", skill: "batal", result: kind === "confirm" && decideMission(false) ? { text: voice.cancelled, action: { type: "mission" } } : { text: voice.cancelled } };
+  }
+  if (action === "retry") return { intent: "slot", skill: "tanya ulang", result: { text: voice[`retry_${kind}`], ask: kind, tries: 1 } };
+  if (kind === "mission") return { intent: "mission", skill: "createMission", result: planMission(value) };
+  if (kind === "confirm") return { intent: "missionctl", skill: "decideMission", result: controlMission(value.approve) };
+  if (kind === "code") return { intent: "coding", skill: "analyzeCode", result: checkCode(value, pack) };
+  if (kind === "error") {
+    const finding = explainError(value);
+    const result = finding ? explained(finding) : { text: "Pesan error itu belum ada di catatan gue. Tempel potongan kode di baris yang disebut, biar gue cek strukturnya.", ask: "code" };
+    return { intent: "problem", skill: "explainError", result };
+  }
+  const command = kind === "timer" ? { tool: "timer", ...value } : { tool: kind, value };
+  // Jangan buka panel di tengah obrolan; daftarnya sudah tampil di chat.
+  const { action: ignored, ...result } = runTool(command);
+  return { intent: "tool", skill: "runTool", result };
+}
+
+function answer(intent, input, pack, voice) {
+  switch (intent) {
+    case "mission": {
+      const key = findMission(input);
+      return key ? planMission(key) : { ask: "mission" };
+    }
+    case "missionctl":
+      return controlMission(!/^batal/i.test(input));
+    case "item":
+      return runItem(detectItem(input), recall("daftar"));
+    case "context":
+      return { text: describeContext() };
+    case "tool":
+      return runTool(detectTool(input));
+    case "knowledge":
+      return { text: FACTS[findTopic(input)], entities: { topik: findTopic(input) } };
+    case "workshop": {
+      const example = /neon/i.test(input) ? "neon" : /counter/i.test(input) ? "counter" : /kartu/i.test(input) ? "kartu" : undefined;
+      return { text: "Workshop gue buka. Ubah kodenya, terus pencet Run aman (atau Run interaktif buat yang butuh klik).", action: { type: "workshop", example } };
+    }
+    case "learn": {
+      const subject = /html|css/i.test(input) ? "web" : /coding/i.test(input) ? "javascript" : Object.keys(SUBJECTS).find((key) => input.toLowerCase().includes(key));
+      return { text: "Gas, kita belajar sambil praktik. Academy gue buka.", action: { type: "academy", subject }, entities: { mapel: SUBJECTS[subject] } };
+    }
+    case "explain": {
+      const last = state.lastMath;
+      return { text: last ? `Langkahnya:\n${last.steps.join("\n") || last.expression}\nHasil akhir: ${last.formattedResult}` : "Belum ada hitungan yang bisa gue jelasin. Kirim soalnya dulu." };
+    }
+    case "vault":
+      return { text: runVault(detectVault(input), voice.vault) };
+    case "smalltalk": {
+      const kind = detectSmalltalk(input);
+      return { text: chooseNoRepeat(SMALLTALK[pack.id][kind], `smalltalk:${kind}`) };
+    }
+    case "recall": {
+      const turn = lastProblem();
+      if (!turn) return { text: voice.nothing };
+      const found = turn.findings.length ? `\n${formatFindings(turn.findings)}` : "";
+      const quote = turn.user.length > 160 ? `${turn.user.slice(0, 160)}…` : turn.user;
+      return { text: `${voice.recall}\n“${quote}”${found}` };
+    }
+    case "followup": {
+      const text = followUp(pack, voice);
+      // Kalau lanjutannya masih minta kode atau pesan error, tunggu jawabannya.
+      const ask = text.endsWith(voice.needError) ? "error" : text.endsWith(voice.needCode) ? "code" : undefined;
+      return { text, ask };
+    }
+    case "math": {
+      const c = calculateMath(input);
+      if (c.ok) state.lastMath = c;
+      return { text: c.ok ? `${pack.math.result} ${c.expression} = ${c.formattedResult}` : `${pack.math.error}\n${c.error}`, entities: c.ok ? { angka: c.result, satuan: c.unit } : undefined };
+    }
+    case "coding":
+      return checkCode(input, pack);
+    case "codeask":
+      return { text: voice.needCode, ask: "code" };
+    case "problem": {
+      const known = explainError(input);
+      return known ? explained(known) : { text: voice.needError, ask: "error" };
+    }
+    case "prank": {
+      const prank = pickPrank(state.lastPick.prankIndex, input);
+      state.lastPick.prankIndex = prank.index;
+      return {
+        text: `${pack.prank.intro} ${prank.title}\n${prank.description}\n\nSalin kode di bawah, simpan sebagai file HTML, lalu buka di browser. Efeknya lokal dan bisa ditutup.`,
+        code: { label: prank.title, language: "html", content: prank.html }
+      };
+    }
+    case "banter": {
+      const match = detectBanter(input, pack, memory.turns.at(-1)?.intent);
+      return { text: fill(chooseNoRepeat(match.replies, `banter:${match.key}`), pack) };
+    }
+    case "roasting":
+      return { text: fill(chooseNoRepeat(pack.roasting, "roasting"), pack) };
+    case "greeting":
+      return { text: fill(chooseNoRepeat(pack.greeting, "greeting"), pack) };
+    case "identity":
+      return { text: pack.identity };
+    case "thanks":
+      return { text: chooseNoRepeat(voice.closing, "closing") };
+    default: {
+      if (isLikelyCapsLock(input)) return { text: chooseNoRepeat(pack.caps, "caps") };
+      const keyword = getKeyword(input);
+      const base = chooseNoRepeat(pack.fallback, "fallback");
+      return {
+        text: keyword ? `${base}\n\nKata yang paling kebaca dari pesanmu: “${keyword}”.` : base,
+        extras: { mirroredKeyword: keyword }
+      };
+    }
+  }
+}
+
+const SKILLS = {
+  mission: "createMission", missionctl: "decideMission",
+  tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
+  vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
+  codeask: "needCode", problem: "needError", prank: "pickPrank", banter: "detectBanter", roasting: "roasting",
+  greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", fallback: "fallback",
+  item: "runItem", context: "describeContext"
+};
+const LABELS = { item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+
+// Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
+const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions]];
+export function wipeAll() {
+  const failed = STORES.filter(([, reset]) => !reset()).map(([label]) => label);
+  resetConversationState();
+  reportRemoval(failed.length === 0);
+  return { ok: failed.length === 0, failed };
+}
+
+const wipeMessage = ({ ok, failed }) => ok
+  ? "Ingatan, catatan, tugas, timer, progres belajar, kode Workshop, dan riwayat misi sudah dihapus."
+  : `⚠️ Penghapusan BELUM berhasil semua. Masih mungkin tersimpan: ${failed.join(", ")}.\nCoba lagi, atau hapus data situs ini lewat pengaturan browser.`;
+
+export const getSavedMode = () => loadProfile().preferences?.language ?? null;
+export function saveMode(mode) {
+  const profile = loadProfile();
+  saveProfile({ ...profile, preferences: { language: normalizeMode(mode) } });
+}
+
+const classify = (text, pack) => resolveIntent(text, pack, memory.focus, memory.turns.at(-1)?.intent);
+
+// Catat entitas dan pertanyaan tertunda dari satu hasil.
+function settle(text, result) {
+  trackText(text);
+  for (const [type, value] of Object.entries(result.entities ?? {})) track(type, value);
+  if (result.list) track("daftar", result.list);
+  if (result.ask) expect(result.ask, result.tries);
+}
+
+const makeTrace = (input, understood, intent, rule, skill, language, memoryUsed, before) =>
+  ({ input, intent, matchedRule: rule, skill, language, memoryUsed, ...(understood !== input ? { understood } : {}), state: `${before} → ${dialogState()}` });
+
+function runTask(original, pack, mode) {
+  const before = dialogState();
+  const input = resolveContext(original, memory.turns.at(-1)?.intent);
+  const [intent, rule] = classify(input, pack);
+  if (intent === "tool" && detectTool(input).tool === "wipe") {
+    const outcome = wipeAll();
+    return { intent, text: wipeMessage(outcome), action: { type: "wipe" }, trace: makeTrace(original, input, intent, rule, "wipeAll", mode, false, before) };
+  }
+  const usedName = intent === "greeting" && Boolean(getName());
+  const memoryUsed = input !== original || ["followup", "recall", "vault", "item", "context"].includes(intent) || usedName;
+  const voice = getVoice(mode);
+  const result = withQuestion(answer(intent, input, pack, voice), voice);
+  if (intent === "vault" && detectVault(input).type === "wipe") resetContext();
+  else {
+    remember(input, intent, result.extras?.findings);
+    settle(input, result);
+  }
+  if (result.code && intent === "prank") result.code.preview = true;
+  return { ...result, intent, trace: makeTrace(original, input, intent, rule, SKILLS[intent], mode, memoryUsed, before) };
+}
+
+// null kalau pesan ini bukan jawaban atas pertanyaan yang tertunda.
+function runAnswer(input, pack, mode) {
+  const before = dialogState();
+  const reply = takeAnswer(input, (text) => classify(text, pack));
+  if (!reply) return null;
+  const voice = getVoice(mode);
+  const filled = fillSlot(reply, input, pack, voice);
+  const result = withQuestion(filled.result, voice);
+  remember(input, filled.intent, result.extras?.findings);
+  settle(input, result);
+  return { ...result, intent: filled.intent, trace: makeTrace(input, input, filled.intent, `State Machine: jawaban ${reply.kind}`, filled.skill, mode, true, before) };
+}
+
+function splitAnd(part, pack) {
+  const pieces = part.split(AND);
+  if (pieces.length < 2 || ["note", "tasks"].includes(detectTool(part)?.tool)) return [part];
+  const intents = pieces.map((p) => classify(p, pack)[0]);
+  // "error dan bug" itu satu keluhan, bukan dua tugas.
+  return intents.every((i) => COMMANDS.has(i)) && intents.some((i) => i !== "problem") ? pieces : [part];
+}
+
+function planTasks(input, pack) {
+  const rule = classify(input, pack)[1];
+  if (rule === "CRISIS" || rule === "MISSIONS") return [input];
+  const parts = hasCodePayload(input) ? splitTasks(input) : splitTasks(input).flatMap((p) => splitAnd(p, pack));
+  if (parts.length < 2) return [input];
+  // "hitung 2+2 terus dikali 3": sambungan hitungan dihitung sebagai tugas kalau angkanya memang akan ada.
+  const intents = [];
+  for (const part of parts) {
+    const chained = isMathContinuation(part) && (recall("angka", 3) !== null || intents.includes("math"));
+    intents.push(chained ? "math" : classify(part, pack)[0]);
+  }
+  if (hasCodePayload(input)) {
+    // Kode hanya boleh di bagian pertama; sisanya harus perintah yang dikenal.
+    const ok = intents[0] === "coding" && parts.slice(1).every((p, i) => !hasCodePayload(p) && RUNNABLE.has(intents[i + 1]));
+    return ok ? parts : [input];
+  }
+  return intents.filter((i) => RUNNABLE.has(i)).length >= 2 ? parts : [input];
+}
+
+export function proses(userText, mode = "badung") {
+  const input = String(userText ?? "").trim();
+  const pack = getLangPack(mode);
+
+  if (!input) {
+    return makeResponse(pack.emptyMessage, state.topikTerakhir);
+  }
+
+  state.totalMsg += 1;
+  state.micin = Math.min(10, Math.floor(state.totalMsg / 3));
+  nextTurn();
+
+  const answered = runAnswer(input, pack, normalizeMode(mode));
+  const tasks = answered ? [input] : planTasks(input, pack);
+  const results = answered ? [answered] : tasks.slice(0, MAX_TASKS).map((task) => runTask(task, pack, normalizeMode(mode)));
+  // Hanya pertanyaan terakhir yang ditunggu; yang sebelumnya diberi tahu supaya jawabannya tidak nyasar.
+  for (const skipped of results.filter((r) => r.ask && r.ask !== "confirm").slice(0, -1)) {
+    skipped.text = "Bagian ini masih butuh jawaban. Ulangi setelah pertanyaan di bawah beres, biar nggak ketuker.";
+  }
+  const last = results.at(-1);
+  let text = last.text;
+  if (results.length > 1) {
+    text = results.map((r, i) => `🧩 ${i + 1} · ${LABELS[r.intent] ?? r.intent}\n${r.text}`).join("\n\n");
+    if (tasks.length > MAX_TASKS) text += `\n\n(Maksimal ${MAX_TASKS} tugas per pesan; sisanya belum dijalankan.)`;
+  }
+  const code = results.find((r) => r.code)?.code ?? null;
+  const intent = results.length > 1 ? "multi" : last.intent;
+  const topic = ["followup", "recall", "multi"].includes(intent) ? memory.focus.intent : intent;
+
+  return makeResponse(text, topic, code, { ...last.extras, intent, actions: results.map((r) => r.action).filter(Boolean), trace: results.map((r) => r.trace) });
+}

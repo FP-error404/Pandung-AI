@@ -1,0 +1,421 @@
+import { calculateMath, isMathRequest } from "../skills/math.js";
+import { randomMath, checkMath, LEVELS } from "../academy/academy.js";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { loadPocket, savePocket, tickTimer } from "../tools/pocket.js";
+import { wipeAll, getSavedMode } from "../core/engine.js";
+import { memory } from "../core/memory.js";
+import { pendingMission, loadMissions, missionStatus, exportMissions, checklistProgress } from "../core/mission.js";
+import { loadDraft, RISKY_LOOP, TEMPLATES, buildWorkerDoc } from "../workshop/sandbox.js";
+import { nextQuestion, submit, report, loadLearner } from "../academy/academy.js";
+import { getLangPack, proses, resetConversationState } from "../core/engine.js";
+
+const cases = [
+  ["Bambu buat rakit kandang itu kuat nggak?", "fallback"],
+  ["Kalau mata kuliah coding, mulai dari mana?", "fallback"],
+  ["Prank fake error JavaScript dong", "prank"],
+  ["Prank JavaScript buat teman dong", "prank"],
+  ["Gue lagi cari cara atasi error di laptop", "problem"],
+  ["Cek kode ini: consoel.log('halo')", "coding"],
+  ["Berapa hasil 12 / 3 + 4?", "math"],
+  ["mata lu katarak", "banter"],
+  ["roast aku dong", "roasting"],
+  ["Halo Pandung!", "greeting"],
+  ["makasih bre", "thanks"],
+  ["Bambu buat rakit kandang itu kuat", "fallback"],
+  ["Roast lu dong", "roasting"],
+  ["roast lo dong", "roasting"],
+  ["Bro, gue mau tanya soal coding dong", "codeask"],
+  ["Wkwk lucu juga", "smalltalk"],
+  ["Gue lagi ngopi aja", "smalltalk"],
+  ["Woy, apa kabar?", "smalltalk"],
+  ["Hari ini capek banget", "smalltalk"],
+  ["Ada cerita lucu nggak?", "smalltalk"],
+  ["gue capek hidup", "smalltalk"],
+  ["Gue gabut nih", "smalltalk"],
+  ["Prank JavaScript dong", "prank"]
+];
+const store = new Map();
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+  getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k)
+} });
+let fail = 0;
+const check = (ok, label) => { if (!ok) fail++; console.log(ok ? "OK  " : "GAGAL", label); };
+
+for (const mode of ["badung", "sopan", "jawa", "gaul"]) {
+  for (const [text, want] of cases) {
+    resetConversationState();
+    const got = proses(text, mode).intent;
+    check(got === want, `${mode}: ${text} -> ${got}`);
+  }
+}
+resetConversationState();
+check(proses('const pesan = "consoel.log";').findings.length === 0, "typo dalam string diabaikan");
+check(proses("Cek kode ini: consoel.log('halo')").findings.length === 1, "typo asli ketemu");
+check(proses("terus cara benerinnya?").text.includes("console.log"), "follow-up nyambung");
+check(proses("Woi, lu masih inget masalah yang tadi?").text.includes("consoel"), "ingat masalah");
+resetConversationState();
+proses("Kenapa fungsi analyzeCode() salah deteksi?");
+check(proses("terus cara benerinnya?").text.includes("analyzeCode()"), "fokus fungsi diingat");
+for (const between of ["Gue lagi ngopi aja, bro", "hmm ya gitu deh", "mata lu katarak"]) {
+  resetConversationState();
+  proses("Kenapa fungsi analyzeCode() salah deteksi?");
+  proses(between);
+  const next = proses("Terus cara benerinnya?");
+  check(next.intent === "followup" && next.text.includes("analyzeCode()"), `fokus bertahan setelah: ${between}`);
+}
+const keys = (o) => JSON.stringify([Object.keys(o).sort(), Object.keys(o.followUps).sort(), Object.keys(o.roasts).sort()]);
+check(keys(getLangPack("gaul")) === keys(getLangPack("badung")), "pack gaul lengkap");
+const fresh = (text) => { resetConversationState(); return proses(text); };
+for (const text of ["Gue pengen mati ketawa lihat bug ini.", "mati ngakak gue"]) check(fresh(text).trace[0].matchedRule !== "CRISIS", `kiasan: ${text}`);
+for (const text of ["gue pengen mati", "mau mati aja, tadi sempat mati ketawa"]) check(fresh(text).trace[0].matchedRule === "CRISIS", `krisis: ${text}`);
+for (const code of ["const re = /\\(/;", "def f():\n    # komentar dengan )\n    return 1", "print(a // 2)", "const a = 10 / 2; // )"]) {
+  const found = fresh(code).findings;
+  check(found?.length === 0, `kode valid: ${JSON.stringify(code)} ${JSON.stringify(found)}`);
+}
+check(fresh("const a = (1;").findings.length === 1, "kurung rusak tetap ketahuan");
+
+fresh("Kenapa fungsi analyzeCode() salah deteksi?");
+proses("Cek kode ini: const x = 1;");
+check(!proses("Terus cara benerinnya?").text.includes("analyzeCode"), "entity lama tidak terbawa");
+["ngopi dulu", "wkwk", "gabut", "halo", "makasih"].forEach((t) => proses(t));
+check(proses("masih inget masalah yang tadi?").text.includes("const x"), "ingat setelah 5+ pesan");
+
+const two = fresh("Bro, hitung 25 x 4, terus roast gue karena malas belajar.");
+check(two.intent === "multi" && two.text.includes("= 100") && two.trace.length === 2, "dua skill");
+const three = fresh("halo lalu hitung 2+2 lalu bikin prank dong");
+check(three.trace.length === 3 && three.code?.preview, "tiga skill + preview");
+
+fresh("Ingat ya, project gue namanya Chess Overlay.");
+check(fresh("Woi, masih ingat project gue?").text.includes("Chess Overlay"), "vault bertahan setelah reset sesi");
+check(fresh("apa yang lu ingat tentang gue?").text.includes("Chess Overlay"), "vault daftar");
+fresh("lupakan project gue");
+check(!fresh("masih ingat project gue?").text.includes("Chess"), "vault lupakan");
+fresh("ingat password gue rahasia123");
+check(![...store.values()].join().includes("rahasia123"), "rahasia tidak disimpan");
+fresh("ingat nama gue Budi");
+fresh("hapus semua ingatan");
+check(store.size === 0, "vault hapus semua");
+check(fresh("Bikinin prank fake error dong").code.label === "Fake Error Lucu", "prank sesuai permintaan");
+check(fresh("Mau mati gaya kalau presentasi").intent === "fallback", "idiom mati gaya");
+check(fresh("Apa itu JavaScript?").intent === "knowledge", "pengetahuan");
+check(fresh("Gue mau belajar coding dari nol").actions[0].type === "academy", "belajar");
+for (const [text, want] of [["Hitung 2+2 terus jelasin hasilnya", "math,explain"], ["Gue mau tanya coding sekalian roast gue", "codeask,roasting"], ["Cek kode ini: const x=1; terus roast gue", "coding,roasting"]]) {
+  const got = fresh(text).trace.map((t) => t.intent).join();
+  check(got === want, `${text} -> ${got}`);
+}
+check(fresh("Bro, bikinin contoh HTML tombol neon").actions[0].example === "neon", "workshop");
+check(fresh("Bro, gue mau fokus belajar 25 menit").intent === "tool", "timer");
+fresh("catat ide: game panda");
+fresh("bikin daftar tugas: makan, ngoding");
+const pocket = loadPocket();
+check(pocket.notes[0] === "game panda" && pocket.tasks.length === 2 && pocket.timer, "pocket tersimpan");
+const q = nextQuestion("javascript");
+check(!submit(q.id, (q.answer + 1) % 3).ok && nextQuestion("javascript").id === q.id, "soal salah diulang");
+check(submit(q.id, q.answer).ok && nextQuestion("javascript", q.id).difficulty === 2, "tingkat naik");
+fresh("hapus semua data");
+check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
+const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
+check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
+const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
+const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
+check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
+const intents = (text) => fresh(text).trace.map((t) => t.intent).join();
+for (const [text, want] of [["Hitung 2+2 dan roast gue", "math,roasting"], ["mau belajar HTML dan CSS", "learn"], ["catat ide: roti dan kopi", "tool"],
+  ["Jelasin apa itu JavaScript", "knowledge"], ["JavaScript itu apa?", "knowledge"], ["apa sih JavaScript?", "knowledge"]]) {
+  check(intents(text) === want, `${text} -> ${intents(text)}`);
+}
+check(fresh("Buka workshop terus buka academy").actions.map((a) => a.type).join() === "workshop,academy", "dua action");
+
+fresh("Kenapa fungsi analyzeCode() salah deteksi?");
+proses("catat ide: rahasia kecil");
+proses("Hapus semua data");
+check(memory.focus.intent === null && !memory.problem && !memory.turns.length && store.size === 0, "hapus semua data bersih total");
+check(proses("Terus cara benerinnya?").intent !== "followup", "tidak ada follow-up setelah dihapus");
+
+fresh("timer 1 detik");
+const later = Date.now() + 5000;
+check(tickTimer(later).ring === true && tickTimer(later + 1000).ring === false, "getar sekali");
+
+wipeAll();
+const plan = fresh("Bro, bantu gue bikin website portofolio, ajarin HTML sambil jalan, terus bikinin checklist sampai siap deploy.");
+check(plan.intent === "mission" && pendingMission() && !loadPocket().tasks.length, "misi menunggu konfirmasi");
+proses("gas");
+check(!pendingMission() && loadPocket().tasks.length === 4 && loadDraft().html.includes("Karya"), "misi dijalankan");
+proses("gas misi");
+check(loadPocket().tasks.length === 4, "misi tidak dobel");
+fresh("buat landing page"); proses("batal misi");
+check(loadMissions().at(-1).status === "cancelled" && loadPocket().tasks.length === 4, "misi batal");
+check(RISKY_LOOP.test("while (true) {}") && !RISKY_LOOP.test("for (let i = 0; i < 3; i++) {}"), "deteksi loop");
+// v6.1
+for (const [text, want] of [["Cek kode dan roast gue", "codeask,roasting"], ["Gue mau tanya coding dan roast gue", "codeask,roasting"],
+  ["gue mau tanya soal html dan css", "codeask"], ["cek error di kode html dan javascript gue", "codeask"]]) {
+  check(intents(text) === want, `${text} -> ${intents(text)}`);
+}
+for (const code of ["while (1 === 1) {}", "while(!!1){}", "while (2 > 1) {}", "for(;true;){}"]) check(RISKY_LOOP.test(code), `loop ${code}`);
+check(!RISKY_LOOP.test("while (i < 3) i++;"), "loop normal tidak diperingatkan");
+wipeAll(); fresh("buat website portofolio"); proses("gas");
+const status = () => missionStatus(loadMissions().at(-1));
+check(status() === "prepared", "misi prepared");
+const data = loadPocket(); data.tasks[0].done = true; savePocket(data);
+check(status() === "in_progress", "misi in_progress");
+data.tasks.forEach((t) => { t.done = true; }); savePocket(data);
+check(status() === "completed", "misi completed");
+// v6.1.1
+for (const [text, want] of [["Gue lagi error di laptop dan roast gue", "problem,roasting"], ["gue ada error dan bug", "problem"],
+  ['const status = "gue pengen mati";', "coding"], ['const x = 1; // gue pengen mati', "smalltalk"],
+  ['gue pengen mati. cek kode ini: const s = "halo";', "smalltalk"], ["gue pengen mati", "smalltalk"]]) {
+  check(intents(text) === want, `${text} -> ${intents(text)}`);
+}
+const play = (value) => {
+  const nodes = { "#n": { value }, "#b": {}, "#o": {} };
+  new Function("document", TEMPLATES.game.js)({ querySelector: (s) => nodes[s] });
+  nodes["#b"].onclick();
+  return nodes["#o"].textContent;
+};
+check(play("") === "Isi angka dulu" && play("99").includes("1-10") && play("2.5").includes("1-10") && /Benar|Ke/.test(play("5")), "validasi game");
+wipeAll(); fresh("buat website portofolio"); proses("gas");
+const d2 = loadPocket(); d2.tasks.pop(); d2.tasks.forEach((t) => { t.done = true; }); savePocket(d2);
+const last = loadMissions().at(-1);
+check(missionStatus(last) === "completed" && checklistProgress(last.id) === "3/3 (1 dihapus)", "tugas dihapus");
+check(exportMissions([last])[0].status === "completed", "status ekspor");
+check(missionStatus({ ...last, status: "done" }) === "completed", "data lama done");
+savePocket({ ...d2, tasks: [] });
+check(missionStatus(last) === "cleared", "checklist dihapus");
+// v6.1.2
+wipeAll();
+for (const bad of ["{}", "[null]", "rusak{", '{"tasks":[null],"subjects":{"x":1}}']) {
+  for (const key of ["missions", "pocket", "learner", "profile", "workshop"]) store.set(`pandung.${key}.v1`, bad);
+  let ok = true;
+  try { loadMissions(); loadPocket().notes.push("a"); report(); nextQuestion("web"); loadDraft().js.trim(); proses("catat ide: tes"); } catch { ok = false; }
+  check(ok, `data rusak ${bad}`);
+}
+wipeAll();
+check(![...store.keys()].some((k) => k.endsWith(".rusak")), "cadangan ikut terhapus");
+savePocket({ notes: ["lama"], tasks: [], timer: null });
+const realSet = localStorage.setItem;
+localStorage.setItem = () => { throw new Error("penuh"); };
+check(savePocket({ notes: ["baru"], tasks: [], timer: null }) === false && loadPocket().notes[0] === "baru", "gagal simpan tetap terbaca");
+localStorage.setItem = realSet;
+wipeAll();
+
+// Jalankan skrip pengendali Worker dengan Worker tiruan.
+const host = (ms = 3000) => {
+  const said = [];
+  const worker = { terminated: false, terminate() { this.terminated = true; } };
+  const timers = [];
+  const script = buildWorkerDoc("1", ms).match(/<script>([\s\S]*)<\/script>/)[1];
+  new Function("parent", "Worker", "URL", "Blob", "setTimeout", "clearTimeout", script)(
+    { postMessage: (m) => said.push(m) }, function () { return worker; }, { createObjectURL: () => "blob:x" }, class {},
+    (fn, delay) => { timers.push({ fn, delay }); return 1; }, () => {});
+  return { said, worker, timers };
+};
+let h = host();
+h.timers[0].fn();
+check(h.timers[0].delay === 3000 && h.worker.terminated && h.said.at(-1).text.includes("batas 3 detik"), "worker dimatikan setelah 3 detik");
+h = host();
+for (let i = 0; i < 5000; i++) h.worker.onmessage({ data: { pandung: "log", text: "x".repeat(10000) } });
+check(h.worker.terminated && h.said.length === 102 && h.said.every((m) => m.text.length <= 500), "banjir postMessage dibatasi di penerima");
+h = host();
+h.worker.onmessage({ data: { pandung: "palsu", text: { a: 1 } } });
+check(h.said[0].pandung === "log" && h.said[0].text === "[bukan teks]", "pesan worker dinormalkan");
+
+// v6.1.3: penghapusan yang gagal tidak boleh dilaporkan berhasil
+const realRemove = localStorage.removeItem;
+const keys613 = { profile: "Memory Vault", pocket: "catatan", learner: "progres belajar", workshop: "kode Workshop", missions: "riwayat misi" };
+for (const [mode, broken] of [["melempar error", () => { throw new Error("x"); }], ["diam-diam tidak menghapus", () => {}]]) {
+  localStorage.removeItem = realRemove;
+  wipeAll();
+  fresh("ingat nama gue Budi");
+  localStorage.removeItem = broken;
+  const res = fresh("hapus semua data");
+  check(res.text.includes("BELUM") && res.text.includes("Memory Vault") && !res.text.includes("sudah dihapus"), `removeItem ${mode}: jujur`);
+  check(fresh("apa yang lu ingat tentang gue?").text.includes("Budi"), `removeItem ${mode}: data memang masih ada`);
+  check(!fresh("hapus semua ingatan").text.includes("udah gue hapus"), `removeItem ${mode}: vault juga jujur`);
+}
+for (const [key, label] of Object.entries(keys613)) {
+  localStorage.removeItem = realRemove;
+  wipeAll();
+  localStorage.removeItem = (k) => { if (k.startsWith(`pandung.${key}.`)) throw new Error("x"); realRemove(k); };
+  for (const k of Object.keys(keys613)) store.set(`pandung.${k}.v1`, "{}");
+  const out = wipeAll();
+  check(!out.ok && out.failed.length === 1 && out.failed[0].includes(label) && [...store.keys()].join() === `pandung.${key}.v1`, `gagal sebagian: ${key}`);
+}
+localStorage.removeItem = realRemove;
+check(wipeAll().ok && store.size === 0, "penghapusan normal berhasil");
+
+// v6.1.3: validasi isi data
+store.set("pandung.learner.v1", JSON.stringify({ xp: -5, correct: 1.5, subjects: { web: { done: ["length", 3, 3, 0, 999], missed: { 3: "abc", 4: -1, 5: 2, 0: 9, foo: 1 }, streak: -2 } }, achievements: [] }));
+const learner = loadLearner();
+check(learner.xp === 0 && learner.correct === 0 && learner.subjects.web.done.join() === "3" && JSON.stringify(learner.subjects.web.missed) === '{"5":2}' && learner.subjects.web.streak === 0, "isi Academy divalidasi");
+check(nextQuestion("kimia") === null && nextQuestion("__proto__") === null, "mapel tak dikenal tidak crash");
+store.set("pandung.missions.v1", JSON.stringify([{ id: "x", key: "game", status: "waiting", steps: [] }, { id: 1, key: "game", status: "ngawur", steps: [] },
+  { id: 2, key: "game", status: "prepared", name: 5, steps: [{ type: "academy", label: null, subject: "kimia" }, { type: "hack" }] }]));
+const repaired = loadMissions();
+check(repaired.length === 1 && repaired[0].name === "Game Tebak Angka" && repaired[0].steps.length === 1 && !("subject" in repaired[0].steps[0]) && repaired[0].steps[0].label === "", "isi Mission divalidasi");
+store.set("pandung.pocket.v1", JSON.stringify({ notes: [], tasks: [{ title: "a", done: "false", mission: "x" }], timer: { end: 1, label: {} } }));
+check(loadPocket().tasks[0].done === false && !("mission" in loadPocket().tasks[0]) && loadPocket().timer.label === "", "isi Pocket divalidasi");
+store.set("pandung.profile.v1", JSON.stringify({ version: 1, preferences: { language: "klingon" }, facts: [] }));
+check(getSavedMode() === null, "mode bahasa ngawur diabaikan");
+
+// Data asli buatan v6.1.2 harus terbaca utuh tanpa dianggap rusak.
+wipeAll();
+const fixture = JSON.parse(readFileSync(new URL("./data-v612.json", import.meta.url), "utf8"));
+for (const [k, v] of Object.entries(fixture)) store.set(k, v);
+loadPocket(); loadLearner(); loadMissions(); loadDraft(); getSavedMode();
+check(Object.keys(fixture).length === 5 && ![...store.keys()].some((k) => k.endsWith(".rusak")) && Object.entries(fixture).every(([k, v]) => store.get(k) === v), "data v6.1.2 kompatibel");
+wipeAll();
+// v6.2 Cortex
+const chat = (...texts) => texts.map((t) => proses(t)).at(-1);
+const clean = () => { wipeAll(); };
+const tasksNow = () => loadPocket().tasks;
+
+clean();
+let r = chat("pasang timer");
+check(r.text.includes("Timer berapa lama") && !loadPocket().timer, "timer: tanya durasi");
+r = chat("25 menit");
+check(loadPocket().timer?.label === "25 menit" && !r.actions.length, "timer: jawaban mengisi slot");
+clean(); r = chat("pasang timer", "bentar aja ya");
+check(r.text.includes("belum nangkep durasinya"), "timer: format salah ditanya ulang");
+chat("10"); check(loadPocket().timer?.label === "10 menit", "timer: angka saja = menit");
+clean(); chat("pasang timer", "bentar aja ya", "hmm gimana ya", "25 menit");
+check(!loadPocket().timer, "timer: cuma diulang sekali, tidak nyangkut");
+
+clean(); chat("catat ide", "game panda pakai bambu");
+check(loadPocket().notes.join() === "game panda pakai bambu", "catatan: dua giliran");
+for (const [label, reply] of [["krisis", "gue pengen mati"], ["perintah lain", "hitung 2+2"], ["batal", "nggak jadi deh"], ["rahasia", "password gue abc123"], ["pertanyaan", "lu bisa apa aja?"]]) {
+  clean(); r = chat("catat ide", reply);
+  check(!loadPocket().notes.length && ![...store.values()].join().includes("abc123"), `catatan tidak menyimpan: ${label}`);
+}
+clean(); r = chat("catat ide", "gue pengen mati");
+check(r.trace[0].matchedRule === "CRISIS" && r.text.includes("119"), "krisis menang atas slot");
+chat("beli kopi"); check(!loadPocket().notes.length, "slot hangus setelah krisis");
+
+clean(); r = chat("bikin daftar tugas", "benerin bug login, latihan gitar, buat laporan");
+check(tasksNow().length === 3 && r.text.includes("3. ⬜ buat laporan"), "tugas: teks bebas berisi kata kunci tetap masuk");
+r = chat("centang yang pertama");
+check(tasksNow()[0].done && r.text.includes("1. ✅ benerin bug login"), "centang yang pertama");
+check(chat("centang nomor 1").text.includes("udah dicentang"), "centang dua kali");
+check(chat("hapus yang terakhir").text.startsWith("Dihapus: buat laporan") && tasksNow().length === 2, "hapus yang terakhir");
+check(chat("centang nomor 9").text.includes("cuma sampai 2"), "nomor di luar daftar");
+clean(); chat("catat ide: satu", "catat ide: dua", "hapus yang terakhir");
+check(loadPocket().notes.join() === "satu", "hapus catatan terakhir");
+clean(); chat("bikin daftar tugas: a, b");
+resetConversationState();
+check(chat("hapus yang terakhir").intent === "fallback" && tasksNow().length === 2, "tanpa konteks, hapus tidak menebak");
+chat("hapus tugas nomor 1"); check(tasksNow().map((t) => t.title).join() === "b", "hapus tugas eksplisit");
+check(chat("lihat tugas").text.includes("1. ⬜ b"), "lihat tugas di chat");
+
+clean(); r = chat("bantu gue bikin website");
+check(r.text.includes("Game tebak angka") && !loadMissions().length, "misi: tanya jenis");
+r = chat("1"); check(pendingMission()?.key === "portfolio", "misi: pilih nomor");
+chat("ya"); check(!pendingMission() && tasksNow().length === 4, "misi: konfirmasi ya");
+r = chat("lihat tugas", "centang yang pertama");
+check(missionStatus(loadMissions().at(-1)) === "in_progress", "progres misi lewat chat");
+clean(); chat("bantu gue bikin website", "yang landing page aja", "nggak jadi");
+check(loadMissions().at(-1).status === "cancelled" && !tasksNow().length, "misi: batal di konfirmasi");
+clean(); chat("buat landing page", "gue lagi ngopi", "ya");
+check(pendingMission() && !tasksNow().length, "'ya' yang telat tidak menjalankan misi");
+clean(); chat("buat landing page", "batal misi");
+check(loadMissions().at(-1).status === "cancelled", "batal misi tetap jalan");
+
+clean(); r = chat("gue ada error nih");
+check(r.trace[0].state === "idle → menunggu:error", "state: menunggu error");
+r = chat("TypeError: data.map is not a function");
+check(r.intent === "problem" && r.text.includes("data.map") && r.trace[0].state === "menunggu:error → idle", "error dijelaskan");
+check(chat("terus cara benerinnya?").text.includes("typeof data.map"), "lanjutan setelah error");
+clean(); check(chat("ada error: userName is not defined").text.includes("userName"), "error langsung di kalimat pertama");
+clean(); r = chat("Gue mau tanya coding", "x = = 1)");
+check(r.intent === "coding", "kode yang diminta langsung dicek");
+
+clean(); r = chat("hitung 25 x 4", "terus dibagi 5", "tambah 3");
+check(r.text.includes("= 23") && r.trace[0].understood === "20 + 3", "hitungan bersambung");
+check(chat("jelasin hasilnya").text.includes("23"), "jelasin hasil sambungan");
+clean(); check(chat("2 - 10", "kali -2").text.includes("= 16"), "angka negatif");
+clean(); r = chat("hitung 25 x 4 terus dibagi 5 lalu tambah 3");
+check(r.trace.length === 3 && r.text.includes("= 23"), "rantai dalam satu pesan");
+clean(); r = chat("2+2", "halo", "wkwk", "gabut", "dikali 3");
+check(!r.trace[0].understood && !r.text.includes("= 12"), "angka basi tidak dipakai");
+clean(); r = chat("2+2", "hapus semua data", "dikali 3");
+check(!r.trace[0].understood && !r.text.includes("= 12"), "angka terhapus bersama data");
+
+clean(); r = chat("apa itu html", "kalau css?");
+check(r.intent === "knowledge" && r.text.startsWith("CSS"), "lanjutan topik");
+clean(); r = chat("mau belajar python", "kalau logika?");
+check(r.intent === "learn" && r.actions[0].subject === "logika", "lanjutan mapel");
+clean(); r = chat("Kenapa fungsi analyzeCode() salah deteksi?", "cek error di fungsi tadi");
+check(r.trace[0].understood === "cek error di analyzeCode()", "rujukan 'fungsi tadi'");
+r = chat("kita lagi bahas apa?");
+check(r.intent === "context" && r.text.includes("analyzeCode()"), "ringkasan konteks");
+clean(); check(chat("lagi bahas apa").text.includes("Belum ada"), "konteks kosong");
+
+for (const mode of ["badung", "sopan", "jawa", "gaul"]) {
+  clean();
+  const texts = ["pasang timer", "catat ide", "bikin daftar tugas", "bantu gue bikin website"].map((t) => { resetConversationState(); return proses(t, mode).text; });
+  check(texts.every((t) => typeof t === "string" && t.length > 10), `pertanyaan tersedia: ${mode}`);
+}
+clean(); r = chat("halo lalu pasang timer");
+check(r.trace.length === 2 && r.trace[1].state.endsWith("menunggu:timer"), "multi-tugas bisa bertanya");
+for (const [ask, reply] of [["bikin daftar tugas", "oke"], ["bikin daftar tugas", "nggak"], ["catat ide", "wkwkwk"], ["catat ide", "hmm"]]) {
+  clean(); chat(ask, reply);
+  check(!tasksNow().length && !loadPocket().notes.length, `gumaman tidak disimpan: ${reply}`);
+}
+clean(); chat("catat ide", "hmm", "ide beneran");
+check(loadPocket().notes.join() === "ide beneran", "setelah gumaman ditanya ulang");
+clean(); r = chat("bantu gue bikin website", "bikinin prank game dong");
+check(r.intent === "prank" && !loadMissions().length, "minta prank bukan memilih misi");
+clean(); chat("bantu gue bikin website", "yang kedua aja");
+check(pendingMission()?.key === "landing", "pilih misi pakai urutan");
+clean(); r = chat("pasang timer terus catat ide");
+check(r.text.includes("masih butuh jawaban") && !r.text.includes("Timer berapa lama"), "satu pertanyaan per pesan");
+clean(); chat("cek app.js dong", "catat ide: rapihin file tadi");
+check(loadPocket().notes.join() === "rapihin file tadi", "isi catatan tidak diubah resolver");
+clean();
+clean();
+// v6.3 Math Engine
+for (const [text, want] of [["2 + 3 * (4 - 1)", "11"], ["2^10", "1024"], ["akar 144", "12"], ["20% dari 150000", "30000"], ["5!", "120"], ["1.500 + 1", "1501"],
+  ["5 km ke m", "5000 m"], ["2,5 kg ke gram", "2500 gram"], ["2 jam berapa menit", "120 menit"], ["1,5 liter ke ml", "1500 ml"],
+  ["2x + 5 = 15", "5 (nilai x)"], ["3x + 5 = 20, x = ?", "5 (nilai x)"], ["2(x+1) = x + 7", "5 (nilai x)"], ["x + 5 = 2", "-3 (nilai x)"],
+  ["kpk 12 dan 18", "36"], ["fpb 12 dan 18", "6"], ["faktorisasi prima 60", "2 × 2 × 3 × 5"],
+  ["rata-rata 80, 90, 70", "80"], ["median 5 1 9 3", "4"], ["modus 2,3,3,4", "3"], ["min -4, 2, 8", "-4"], ["max 4, 2, 8", "8"],
+  ["luas persegi 5", "25"], ["keliling persegi panjang 4 3", "14"], ["luas segitiga alas 10 tinggi 5", "25"], ["luas lingkaran jari-jari 7", "153.93804"],
+  ["volume kubus 3", "27"], ["volume balok 2 3 4", "24"], ["volume tabung tinggi 10 jari-jari 7", "1539.3804"],
+  ["2, 4, 6, 8, ...", "10"], ["deret 3, 9, 27", "81"],
+  ["harga 150rb diskon 20%", "Rp120.000 (hemat Rp30.000)"], ["modal 50rb dijual 65rb", "Untung Rp15.000 (30%)"],
+  ["kecepatan 60 km/jam selama 2 jam, jaraknya?", "120 km"], ["jarak 150 km kecepatan 50 km/jam, berapa lama?", "3 jam"],
+  ["3 buku 15rb, 5 buku berapa", "Rp25.000"], ["100rb dibagi rata 4 orang", "25.000 per orang"]]) {
+  clean(); r = chat(text);
+  check(r.intent === "math" && calculateMath(text).formattedResult.startsWith(want), `math: ${text} -> ${calculateMath(text).formattedResult ?? calculateMath(text).error}`);
+}
+for (const [text, want] of [["10 / 0", "nol"], ["(2 + 3", "Kurung"], ["2 + 3)", "Kurung"], ["", "belum kebaca"], ["5 km ke kg", "nggak bisa"], ["harga bakso diskon 2", "lebih jelas"], ["2, 6, 12, 20, ...", "aritmetika"]]) {
+  const got = calculateMath(text);
+  check(!got.ok && got.error.includes(want), `error: "${text}" -> ${got.error}`);
+}
+for (const text of ["gue lagi ngopi 2 jam", "nomor 5 aja", "halo!"]) check(!isMathRequest(text), `bukan math: ${text}`);
+clean(); check(chat("hitung 25 x 4", "terus dibagi 5").text.includes("= 20"), "lanjut: bagi");
+check(chat("kalau 2x lipat").text.includes("= 40"), "lanjut: lipat");
+clean(); check(chat("5 km ke m", "dalam cm?").text.includes("500000 cm"), "lanjut: satuan");
+check(chat("cara ngerjainnya?").text.includes("Langkahnya"), "cara ngerjainnya");
+clean(); check(chat("9 / 8", "kali 2").text.includes("= 2.25"), "desimal 1.125 tidak jadi ribuan");
+for (const level of LEVELS) for (let k = 0; k < 40; k++) {
+  const q = randomMath(level);
+  if (!Number.isFinite(q.answer) || !q.solution || !checkMath(q, String(q.answer))) { check(false, `soal acak ${q.question}`); }
+}
+check(!checkMath(randomMath(), ""), "jawaban kosong salah");
+
+// v6.3 temuan audit
+clean(); chat("catat ide: sama", "catat ide: lain", "catat ide: sama", "lihat catatan", "hapus catatan pertama");
+check(loadPocket().notes.join() === "lain,sama", "duplikat: catatan pertama yang terhapus");
+clean(); r = chat("bikin daftar tugas: sama, lain, sama", "centang tugas ketiga");
+check(tasksNow().map((t) => t.done).join() === "false,false,true", "duplikat: tugas ketiga yang dicentang");
+clean();
+const setAsli = localStorage.setItem;
+localStorage.setItem = (k, v) => { if (k.startsWith("pandung.pocket")) throw new Error("penuh"); setAsli(k, v); };
+r = chat("buat landing page", "ya");
+check(r.text.includes("belum tersimpan") && loadMissions().at(-1).status === "waiting" && loadMissions().at(-1).steps.at(-1).status === "session", "misi: gagal simpan dilaporkan");
+localStorage.setItem = setAsli;
+r = chat("ya");
+check(loadMissions().at(-1).status === "prepared" && tasksNow().length === 4 && JSON.parse(store.get("pandung.pocket.v1")).tasks.length === 4, "misi: coba lagi tanpa tugas dobel");
+clean();
+
+console.log(`${fail} gagal`);
+process.exit(fail ? 1 : 0);

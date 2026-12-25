@@ -1,0 +1,66 @@
+// Menentukan maksud pesan sebelum memilih skill.
+import { isMathRequest } from "../skills/math.js";
+import { hasCodePayload } from "../skills/coding.js";
+import { detectBanter } from "../skills/banter.js";
+import { detectSmalltalk } from "../skills/smalltalk.js";
+import { findMission, isVagueMission, pendingMission } from "./mission.js";
+import { detectItem } from "./context.js";
+import { detectTool } from "../tools/pocket.js";
+import { findTopic } from "../skills/knowledge.js";
+import { detectVault } from "./profile-memory.js";
+
+const PRANK = /\b(prank|ngeprank|ngerjain|jailin|usil|tipuan lucu|fake error)\b/i;
+const CODE_ACTION = /\b(cek|periksa|priksa|debug|debugging|review|perbaiki|benerin|analisis)\b/i;
+const CODE_TOPIC = /\b(kode|code|coding|javascript|typescript|python|html|css|fungsi|function|syntax)\b|\b[\w-]+\.(js|html|css|py|kt)\b|\b\w+\(\)/i;
+const PROBLEM = /\b(error|bug|salah|rusak|crash|ngadat)\b/i;
+const RECALL = /\b(inget|ingat|kelingan|eling)\b.*\b(tadi|mau|sebelumnya|masalah)\b|\b(masalah|soal|topik|sing) (yang )?(tadi|mau)\b/i;
+const THANKS = /^(ok(e|ay)?[,\s]*)?(makasih|terima ?kasih|thanks|thank you|suwun|matur nuwun|bye|dadah|pamit|sampai jumpa)\b/i;
+const GREETING = /^(halo|hai|hi|hello|p|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|salam|sugeng \w+)([\s,]+(pandung|bre|lur|kak))?[\s!.?]*$/i;
+const IDENTITY = /\b(siapa (kamu|lu|anda)|(kamu|lu|anda|kowe) (itu |ini )?siapa|nama(mu| kamu| lu)|bot apa|tentang pandung)\b/i;
+const ROAST = /\b(roast|roasting|hina|ejek|ledek|cengin)\s*(aku|gue|gua|gw|saya|lu|lo|kamu|kowe|dong)\b/i;
+const ASK = /\b(tanya|nanya|takon|bantu|bantuin)\b/i;
+const FOLLOW_WORDS = new Set("terus trus lalu lanjut lanjutin kok bisa kenapa gimana bagaimana contoh contohnya jelasin jelaskan detail lebih yang tadi maksud maksudnya jadi habis itu cara benerin benerinnya perbaiki perbaikinya pakai pakainya kerjanya dong sih deh nih bre lur ya piye banjur njuk".split(" "));
+
+export function isFollowUp(text) {
+  const words = text.toLowerCase().match(/[a-z]+/g) || [];
+  return words.length > 0 && words.length <= 7 && words.every((w) => FOLLOW_WORDS.has(w));
+}
+
+// Hanya string yang jelas bagian dari kode (setelah = ( [ { + return). Komentar dan kalimat biasa tetap dicek krisis.
+const CODE_STRING = /(?<=(?:[=(\[{+]|\breturn)\s*)(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g;
+
+// Mengembalikan [intent, nama aturan yang cocok] untuk "Bongkar Otak".
+const CONTEXT = /^(?:(?:kita|sekarang)\s+)?(?:lagi\s+)?(?:bahas|ngomongin|ngobrolin) apa\b[\s\w]{0,12}\??$/i;
+const EXPLAIN = /^(jelasin|jelaskan) (hasil|cara|hitungan)(nya)?\b|^(?:(?:terus|trus|lalu)\s+)?(?:gimana\s+)?(?:cara|langkah)\s*(?:ngerjain|ngitung|hitung|kerjain)(?:nya)?\b/i;
+const WORKSHOP = /\b(bikin(in)?|buat(in)?|contoh|buka)\b.*\b(workshop|editor|playground|tombol neon|counter|kartu)\b/i;
+const LEARN = /\b((mau|pengen|ingin) belajar|belajar .*dari nol|ajarin|ajari|kuis|latihan|buka academy)\b/i;
+
+export function resolveIntent(text, pack, focus, previousIntent) {
+  const payload = hasCodePayload(text);
+  const smalltalk = detectSmalltalk(payload ? text.replace(CODE_STRING, "\"\"") : text);
+  if (smalltalk === "heavy") return ["smalltalk", "CRISIS"];
+  if (!payload && detectTool(text)) return ["tool", "detectTool"];
+  if (!payload && detectItem(text)) return ["item", "Context Resolver + daftar"];
+  if (!payload && (findMission(text) || isVagueMission(text))) return ["mission", "MISSIONS"];
+  if (CONTEXT.test(text)) return ["context", "CONTEXT"];
+  if (/^(batal(in)?|jalankan|gas) misi\b/i.test(text) || (/^(gas|jalankan)[\s!.]*$/i.test(text) && pendingMission())) return ["missionctl", "konfirmasi misi"];
+  if (!payload && WORKSHOP.test(text) && !PRANK.test(text)) return ["workshop", "WORKSHOP"];
+  if (EXPLAIN.test(text)) return ["explain", "EXPLAIN"];
+  if (!payload && findTopic(text)) return ["knowledge", "FACTS"];
+  if (!payload && detectVault(text)) return ["vault", "perintah Memory Vault"];
+  if (RECALL.test(text)) return ["recall", "RECALL"];
+  if (payload && (CODE_ACTION.test(text) || !PRANK.test(text))) return ["coding", "hasCodePayload"];
+  if (PRANK.test(text)) return ["prank", "PRANK"];
+  if (ROAST.test(text)) return ["roasting", "ROAST"];
+  if (LEARN.test(text)) return ["learn", "LEARN"];
+  if (focus.intent && isFollowUp(text)) return ["followup", "FOLLOW_WORDS + fokus"];
+  if (isMathRequest(text)) return ["math", "isMathRequest"];
+  if (THANKS.test(text)) return ["thanks", "THANKS"];
+  if (GREETING.test(text)) return ["greeting", "GREETING"];
+  if (IDENTITY.test(text)) return ["identity", "IDENTITY"];
+  if (detectBanter(text, pack, previousIntent)) return ["banter", "detectBanter"];
+  if (CODE_TOPIC.test(text) && (CODE_ACTION.test(text) || PROBLEM.test(text) || ASK.test(text))) return ["codeask", "CODE_TOPIC"];
+  if (PROBLEM.test(text)) return ["problem", "PROBLEM"];
+  if (smalltalk) return ["smalltalk", `smalltalk:${smalltalk}`];
+  return ["fallback", "tidak ada aturan yang cocok"];
+}

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0f10">
+  <meta name="description" content="Pandung AI — Panda Badung, chatbot rule-based modular tanpa LLM atau API.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <title>Pandung AI — Panda Badung</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🐼</div>
+        <div class="brand-copy">
+          <h1>Pandung AI</h1>
+          <p>Panda Badung · rule-based chat</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="micin-badge" id="micin-badge" aria-live="polite">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span id="micin-label">Micin Lv.0</span>
+        </div>
+        <label class="sr-only" for="language-mode">Mode bahasa</label>
+        <select id="language-mode" class="language-select">
+          <option value="badung">Badung</option>
+          <option value="sopan">Sopan</option>
+          <option value="jawa">Jawa</option>
+          <option value="gaul">Gaul 😎</option>
+        </select>
+      </div>
+    </header>
+
+    <section class="chat-panel" aria-label="Percakapan Pandung AI">
+      <div class="chat-heading">
+        <div>
+          <p class="eyebrow">RUANG OBROLAN</p>
+          <h2>Ngobrol sama panda</h2>
+        </div>
+        <span class="online-indicator"><span></span> lokal · aktif</span>
+      </div>
+
+      <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-relevant="additions">
+        <div class="welcome-card">
+          <div class="welcome-emoji" aria-hidden="true">🎋</div>
+          <div>
+            <strong>Selamat datang!</strong>
+            <p>Pilih mode bahasa, lalu mulai ngobrol. Semua jawaban diproses langsung di browser tanpa LLM dan tanpa API.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-area">
+        <div class="quick-chips" aria-label="Contoh pesan">
+          <button class="quick-chip" type="button" data-prompt="Halo Pandung!">👋 Sapa panda</button>
+          <button class="quick-chip" type="button" data-prompt="Berapa hasil 12 / 3 + 4?">🧮 Coba matematika</button>
+          <button class="quick-chip" type="button" data-prompt="Cek kode ini: consoel.log('halo')">🧩 Cek typo kode</button>
+          <button class="quick-chip" type="button" data-prompt="Bikinin prank HTML dong">🦍 Buat prank</button>
+        </div>
+
+        <form id="chat-form" class="message-form">
+          <label class="sr-only" for="message-input">Tulis pesan</label>
+          <textarea
+            id="message-input"
+            name="message"
+            rows="1"
+            maxlength="2000"
+            placeholder="Tulis pesan ke Pandung..."
+            autocomplete="off"
+            required
+          ></textarea>
+          <button id="send-button" class="send-button" type="submit">
+            <span>Kirim</span>
+            <span class="send-icon" aria-hidden="true">➤</span>
+          </button>
+        </form>
+        <p class="composer-hint">Enter untuk kirim · Shift + Enter untuk baris baru</p>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <span>🐼 Pandung AI</span>
+      <span>HTML · CSS · JavaScript murni</span>
+      <span>Tanpa LLM / API</span>
+    </footer>
+  </main>
+
+  <script type="module">
+    import { initPanels, runActions } from "./ui/panels.js";
+    import { proses, getMicinLevel, getLangPack, getTransition, getSavedMode, saveMode } from "./core/engine.js";
+
+    const chatLog = document.querySelector("#chat-log");
+    const chatForm = document.querySelector("#chat-form");
+    const messageInput = document.querySelector("#message-input");
+    const languageMode = document.querySelector("#language-mode");
+    const micinLabel = document.querySelector("#micin-label");
+    const sendButton = document.querySelector("#send-button");
+
+    languageMode.value = getSavedMode() ?? languageMode.value;
+    let activeMode = languageMode.value;
+
+    function updateMicinBadge() {
+      micinLabel.textContent = `Micin Lv.${getMicinLevel()}`;
+    }
+
+    function scrollToLatest() {
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function appendMessage(role, text, codeBlock = null, trace = null) {
+      const article = document.createElement("article");
+      article.className = `message message-${role}`;
+
+      const avatar = document.createElement("div");
+      avatar.className = "message-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = role === "user" ? "Kamu" : "🐼";
+
+      const content = document.createElement("div");
+      content.className = "message-content";
+
+      const bubble = document.createElement("div");
+      bubble.className = "message-bubble";
+
+      const paragraph = document.createElement("p");
+      paragraph.className = "message-text";
+      paragraph.textContent = text;
+      bubble.append(paragraph);
+      content.append(bubble);
+
+      if (codeBlock && typeof codeBlock.content === "string") {
+        const codeCard = document.createElement("section");
+        codeCard.className = "code-card";
+
+        const codeHeader = document.createElement("div");
+        codeHeader.className = "code-card-header";
+
+        const codeTitle = document.createElement("span");
+        codeTitle.textContent = codeBlock.label || "Contoh kode";
+        const codeLanguage = document.createElement("span");
+        codeLanguage.className = "code-language";
+        codeLanguage.textContent = codeBlock.language || "text";
+
+        const copyButton = document.createElement("button");
+        copyButton.type = "button";
+        copyButton.className = "copy-button";
+        copyButton.textContent = "Salin kode";
+        copyButton.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(codeBlock.content);
+            copyButton.textContent = "Tersalin ✓";
+          } catch {
+            copyButton.textContent = "Clipboard tidak tersedia";
+          }
+          window.setTimeout(() => {
+            copyButton.textContent = "Salin kode";
+          }, 1800);
+        });
+
+        codeHeader.append(codeTitle, codeLanguage, copyButton);
+
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.textContent = codeBlock.content;
+        pre.append(code);
+        codeCard.append(codeHeader, pre);
+        content.append(codeCard);
+      }
+
+      if (codeBlock?.preview) addPreview(content, codeBlock.content);
+      if (trace) addTrace(content, trace);
+
+      if (role === "user") {
+        article.append(content, avatar);
+      } else {
+        article.append(avatar, content);
+      }
+
+      chatLog.append(article);
+      scrollToLatest();
+    }
+
+    function makeButton(label, onClick) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "copy-button";
+      button.textContent = label;
+      button.addEventListener("click", onClick);
+      return button;
+    }
+
+    // Preview prank di iframe terisolasi: hanya allow-scripts.
+    function addPreview(content, html) {
+      const host = document.createElement("div");
+      const show = () => {
+        const frame = document.createElement("iframe");
+        frame.title = "Preview prank Pandung";
+        frame.className = "prank-frame";
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.referrerPolicy = "no-referrer";
+        frame.srcdoc = html;
+        host.replaceChildren(frame);
+        scrollToLatest();
+      };
+      const bar = document.createElement("div");
+      bar.className = "lab-bar";
+      const label = document.createElement("span");
+      label.textContent = "Pandung Lab (efek judul tab tidak terlihat di preview)";
+      bar.append(label, makeButton("Preview / Ulangi", show), makeButton("Tutup", () => host.replaceChildren()));
+      content.append(bar, host);
+      show();
+    }
+
+    function addTrace(content, trace) {
+      const box = document.createElement("pre");
+      box.className = "trace-box";
+      box.hidden = true;
+      box.textContent = trace.map((t, i) =>
+        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}`
+      ).join("\n\n") + "\n\nDijawab aturan lokal, tanpa LLM.";
+      content.append(makeButton("🧠 Kok bisa?", () => { box.hidden = !box.hidden; }), box);
+    }
+
+    function appendNotice(text) {
+      const notice = document.createElement("div");
+      notice.className = "chat-notice";
+      notice.textContent = text;
+      chatLog.append(notice);
+      scrollToLatest();
+    }
+
+    function renderWelcome(mode) {
+      const pack = getLangPack(mode);
+      appendMessage("bot", pack.greeting[0].replaceAll("{nick}", pack.nicks[0]));
+    }
+
+    function sendMessage(rawText) {
+      const userText = rawText.trim();
+      if (!userText) {
+        return;
+      }
+
+      appendMessage("user", userText);
+      messageInput.value = "";
+      messageInput.style.height = "auto";
+      sendButton.disabled = true;
+
+      const response = proses(userText, activeMode);
+      appendMessage("bot", response.text, response.code || null, response.trace);
+      if (response.actions) runActions(response.actions);
+      updateMicinBadge();
+
+      if ((activeMode !== "sopan") && typeof navigator.vibrate === "function") {
+        navigator.vibrate([24, 28, 24]);
+      }
+
+      sendButton.disabled = false;
+      messageInput.focus();
+    }
+
+    chatForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      sendMessage(messageInput.value);
+    });
+
+    messageInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        chatForm.requestSubmit();
+      }
+    });
+
+    messageInput.addEventListener("input", () => {
+      messageInput.style.height = "auto";
+      messageInput.style.height = `${Math.min(messageInput.scrollHeight, 150)}px`;
+    });
+
+    languageMode.addEventListener("change", () => {
+      activeMode = languageMode.value;
+      saveMode(activeMode);
+      const pack = getLangPack(activeMode);
+      appendNotice(`Mode bahasa diganti ke: ${pack.label}.`);
+      appendMessage("bot", getTransition(activeMode));
+    });
+
+    document.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        sendMessage(chip.dataset.prompt || "");
+      });
+    });
+
+    initPanels(chatLog);
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+    updateMicinBadge();
+    renderWelcome(activeMode);
+    messageInput.focus();
+  </script>
+</body>
+</html>

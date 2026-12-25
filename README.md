@@ -1,0 +1,164 @@
+# Pandung AI — Panda Badung
+
+**Pandung AI** adalah chatbot rule-based modular bertema panda. Project ini dibuat dengan HTML, CSS, dan JavaScript murni, menggunakan ES Modules, tanpa framework, dependensi eksternal, LLM, atau API.
+
+Seluruh pemrosesan pesan dilakukan di browser. Karena menggunakan aturan dan pola yang sudah ditulis di source code, Pandung AI bukan chatbot generatif: jawaban yang bisa diberikan dibatasi oleh intent, kamus, dan skill yang tersedia.
+
+## Fitur
+
+- UI gelap dengan tema `#0f0f10`, bubble pengguna merah `#e63946`, dan tombol kirim hijau `#4ade80`.
+- Empat mode bahasa: **Badung**, **Sopan**, **Jawa**, dan **Gaul**. Setiap mode memiliki kamus banter, fallback, sapaan, dan gaya respons sendiri.
+- Badge **Micin Lv.X** naik satu level setiap tiga pesan pengguna, maksimal level 10.
+- Intent resolver (`core/intent.js`) menentukan maksud pesan sebelum memilih skill.
+- **Cortex** (`core/dialog.js`, `core/context.js`, `core/entities.js`): tugas beberapa giliran, sambungan konteks, dan pelacakan hal yang baru disebut. Semuanya aturan, bukan LLM.
+- Memori empat giliran (`core/memory.js`) untuk follow-up dan "masih inget masalah tadi?".
+- Voice composer (`core/voice.js`): satu karakter, empat gaya; penutup hanya saat pamit atau berterima kasih.
+- Small talk (gabut, ngopi, capek, kabar, bercanda). Pesan bernada krisis dijawab serius dengan nomor bantuan.
+- **Memory Vault**: `ingat ...`, `apa yang lu ingat tentang gue?`, `lupakan ...`, `hapus semua ingatan`. Tersimpan di localStorage perangkat ini (termasuk pilihan bahasa), tidak disinkronkan, bukan penyimpanan terenkripsi.
+- **Multi-Skill**: maksimal 3 tugas per pesan, dipisah `sekalian`, `lalu`, `terus`, `habis itu`, `dan juga`.
+- **Pandung Lab**: preview prank di iframe `sandbox="allow-scripts"`.
+- **Bongkar Otak**: tombol "Kok bisa?" menampilkan aturan dan skill yang dijalankan.
+- **Workshop** (`workshop/`): editor HTML/CSS/JS, Run, console, salin, download. Iframe sandbox + CSP. Default **Run aman** (skrip halaman mati, JS di Worker 3 detik); **Run interaktif** tanpa batas waktu dan minta izin.
+- **Pocket OS** (`tools/`): catatan, checklist, timer (hanya saat aplikasi terbuka), ekspor JSON, `hapus semua data`.
+- **Academy** (`academy/`): 6 mapel, 18 soal, XP, tingkat adaptif. UI panel di `ui/`.
+- **PWA**: `manifest.webmanifest` + `service-worker.js`. Butuh HTTPS atau localhost; buka sekali saat online sebelum offline.
+- **Mission Control**: template portofolio, landing page, game tebak angka. Rencana dikonfirmasi dulu; riwayat 10 misi bisa diekspor.
+- Banter hanya aktif jika ada sinyal bercanda. Uji cepat: `node tests/uji.mjs`.
+- Skill matematika menggunakan parser rekursif aman untuk `+`, `-`, `*`, `/`, tanda kurung, dan kata `kali`, `tambah`, `kurang`, serta `bagi`. Skill ini tidak menggunakan `eval`.
+- Pemeriksa kode heuristik untuk typo JavaScript/Python yang umum, kurung tidak seimbang, kutip yang belum ditutup, indikasi titik dua Python yang hilang, dan penggunaan `var`.
+- Lima contoh prank HTML/JavaScript yang hanya mengubah tampilan halaman lokal. Tidak ada pengiriman data, akses file, atau tindakan destruktif.
+- Getaran singkat melalui `navigator.vibrate()` ketika bot membalas pada mode Badung, Jawa, atau Gaul, jika browser/perangkat mendukungnya.
+- Respons ditambahkan ke DOM menggunakan `textContent` agar pesan pengguna dan contoh kode tidak dieksekusi sebagai HTML.
+
+## Struktur folder
+
+```text
+pandung-ai/
+├── index.html, style.css, README.md, package.json
+├── manifest.webmanifest, service-worker.js
+├── core/      engine, intent, planner, dialog, context, entities, memory, profile-memory, mission, voice, store
+├── langs/     id_badung, id_sopan, jawa, id_gaul
+├── skills/    math, coding, errors, prank, banter, smalltalk, knowledge
+├── tools/     pocket
+├── workshop/  sandbox
+├── academy/   academy
+├── ui/        panels
+├── icons/
+└── tests/     uji.mjs, browser.mjs, data-v612.json
+```
+
+## Menjalankan secara lokal
+
+ES Modules umumnya perlu dibuka melalui HTTP lokal, bukan `file://`.
+
+Dengan Python:
+
+```bash
+cd pandung-ai
+python -m http.server 8000
+```
+
+Kemudian buka:
+
+```text
+http://localhost:8000
+```
+
+Alternatifnya, gunakan ekstensi server lokal pada editor yang Anda pakai. Project tidak membutuhkan `npm install`, proses build, atau konfigurasi bundler.
+
+## Tes
+
+```bash
+node tests/uji.mjs       # logika, tanpa dependensi
+node tests/browser.mjs   # UI di Chromium, opsional
+```
+
+Tes browser butuh Playwright: `npm i -D playwright && npx playwright install chromium`.
+
+## Deploy ke GitHub Pages
+
+1. Buat repository GitHub bernama `pandung-ai`.
+2. Unggah seluruh isi folder `pandung-ai/` ke root repository. Pastikan `index.html` berada langsung di root.
+3. Buka **Settings → Pages** pada repository.
+4. Pada bagian **Build and deployment**, pilih **Deploy from a branch**.
+5. Pilih branch utama (misalnya `main`) dan folder `/ (root)`, lalu simpan.
+6. Tunggu workflow Pages selesai, kemudian buka URL Pages yang ditampilkan GitHub.
+
+Semua import memakai path relatif (`./core/engine.js`, `../langs/...`, dan `../skills/...`), sehingga dapat berjalan pada root domain maupun URL project GitHub Pages. Nama file dan folder harus dipertahankan dengan kapitalisasi yang sama.
+
+## Catatan teknis
+
+- `core/engine.js` menyimpan state percakapan di memori halaman. Memory Vault tetap tersimpan, tetapi memuat ulang halaman akan mengatur ulang penghitung pesan, level micin, topik, dan riwayat anti-repeat.
+- Level micin dihitung berdasarkan jumlah pesan pengguna yang diproses: `floor(totalMsg / 3)`, dibatasi maksimum 10.
+- Pemeriksaan kode bersifat heuristik, bukan compiler atau linter lengkap. Hasilnya perlu diverifikasi dengan menjalankan tes proyek sebenarnya.
+- Fitur getar bergantung pada dukungan browser, perangkat, izin, dan kebijakan interaksi pengguna.
+- Contoh prank sebaiknya digunakan untuk hiburan ringan dan dengan persetujuan orang yang menggunakannya.
+
+## Roadmap: hybrid Ollama
+
+Versi saat ini sengaja **100% lokal di browser** dan tidak mengirim request ke server. Roadmap opsional adalah mode hybrid dengan Ollama untuk jawaban yang membutuhkan generasi teks lebih luas.
+
+Rencana integrasi yang disarankan:
+
+1. Pertahankan router dan skill rule-based sebagai jalur utama serta fallback offline.
+2. Tambahkan backend perantara milik sendiri untuk berkomunikasi dengan instance Ollama.
+3. Sediakan toggle yang jelas antara mode Rule-Based dan mode Hybrid.
+4. Tetapkan batas waktu, penanganan kegagalan, dan batas panjang input/output.
+5. Jangan menaruh kredensial atau akses jaringan internal di frontend publik GitHub Pages.
+
+GitHub Pages hanya meng-host file statis; Ollama perlu berjalan di mesin/server terpisah. Roadmap ini belum diimplementasikan dalam project ini.
+
+## v6.1 Stabilization
+
+- "coding dan roast" diproses sebagai dua tugas.
+- Soal Academy aktif bertahan saat pindah tab/tutup panel (hilang kalau halaman di-reload).
+- Status misi: disiapkan, sedang dikerjakan, selesai (mengikuti checklist).
+- Deteksi loop diperluas, tapi tetap tebakan pola, bukan jaminan aman.
+
+## v6.1.1
+
+- "error ... dan roast gue" jadi dua tugas.
+- Game tebak angka menolak input kosong dan di luar 1-10 (misi/kerangka lama tidak ikut berubah).
+- Status misi dihitung dari tugas yang tersisa; ekspor memakai status yang sama dengan layar.
+- String di dalam kode tidak memicu deteksi krisis; komentar dan kalimat biasa tetap memicu.
+- Deteksi krisis hanya pencocokan kata, bukan sistem pemantauan keselamatan.
+
+## v6.1.2
+
+- Data tersimpan divalidasi; yang rusak dicadangkan di kunci `*.rusak` (belum ada tombol pulihkan).
+- Indikator tersimpan / gagal simpan.
+- Tombol "JS saja": Worker yang dimatikan setelah 3 detik, tanpa DOM. Run biasa tetap bisa macet, dan boros memori tetap berisiko.
+
+## v6.1.3
+
+- Hapus semua data hanya melapor berhasil kalau semua penghapusan terbukti berhasil; kalau tidak, disebutkan bagian mana yang mungkin masih tersimpan.
+- Workshop: **Run aman** jadi default. **Run interaktif** minta izin lewat tombol terpisah; kode berisiko wajib centang persetujuan. Contoh bawaan langsung jalan.
+- Batas pesan Worker ditegakkan di sisi penerima (tidak bisa dilewati `postMessage`): lewat batas, Worker dimatikan.
+- Isi data Academy, Mission, Pocket, dan preferensi divalidasi. Mapel tak dikenal tidak lagi bikin Academy crash.
+
+## v6.2.0 — Cortex
+
+| Bagian | Contoh |
+| --- | --- |
+| State Machine | `pasang timer` → ditanya durasi → `25 menit`. Sama untuk `catat ide`, `bikin daftar tugas`, `bantu gue bikin website` (pilih jenis → `ya`), dan `gue ada error` (tempel pesannya). |
+| Context Resolver | `hitung 25 x 4` → `terus dibagi 5`; `apa itu html` → `kalau css?`; `mau belajar python` → `kalau logika?`; `cek error di fungsi tadi`. |
+| Entity Tracking | `kita lagi bahas apa?` merangkum topik, file, fungsi, angka, proyek, dan daftar terakhir. |
+| Tugas lewat chat | `lihat tugas`, `centang yang pertama`, `hapus tugas nomor 2`, `hapus yang terakhir`. |
+
+Aturan mainnya:
+
+- Pertanyaan Pandung hanya berlaku untuk pesan berikutnya (diulang sekali kalau jawabannya tidak pas). `batal` membatalkan.
+- Pesan bernada krisis selalu diutamakan dan tidak pernah disimpan sebagai jawaban.
+- Angka hasil hitungan cuma bisa disambung dalam 3 pesan berikutnya.
+- Semua konteks hanya hidup selama halaman terbuka dan ikut terhapus saat data dihapus.
+- Tombol "Kok bisa?" menampilkan hasil tafsiran dan perubahan state.
+
+Keterbatasan: tetap pencocokan pola. Kalimat di luar pola masuk fallback, dan penjelasan error hanya untuk daftar error umum di `skills/errors.js`.
+
+## v6.3.0 — Math Engine
+
+- `skills/math.js`: aritmetika, pangkat, akar, persen, faktorial, konversi satuan, persamaan linear, KPK/FPB, faktorisasi prima, statistik, geometri, deret, dan soal cerita template. Tanpa `eval`, tanpa API.
+- Lanjutan obrolan: "terus dibagi 5", "2x lipat", "dalam km?", "cara ngerjainnya?".
+- Academy (Matematika): soal acak mudah/sedang/sulit beserta pembahasan.
+- Angka: `150.000` = seratus lima puluh ribu; desimal boleh pakai koma atau titik.
+- Perbaikan: Mission Control melaporkan gagal simpan dan bisa dicoba lagi; nama tugas/catatan kembar tidak salah sasaran.
