@@ -9,6 +9,7 @@ import { detectItem } from "./context.js";
 import { detectTool } from "../tools/pocket.js";
 import { detectCasual } from "../skills/casual.js";
 import { findAtlas, findTopic } from "../skills/knowledge.js";
+import { detectOpinion } from "../skills/opinion.js";
 import { detectVault } from "./profile-memory.js";
 
 const PRANK = /\b(prank|ngeprank|ngerjain|jailin|usil|tipuan lucu|fake error)\b/i;
@@ -62,6 +63,7 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (PRANK.test(text)) return ["prank", "PRANK"];
   if (ROAST.test(text)) return ["roasting", "ROAST"];
   if (LEARN.test(text)) return ["learn", "LEARN"];
+  if (!payload && detectOpinion(text)) return ["opinion_followup", detectOpinion(text).rule];
   if (!payload && findAtlas(text, previousIntent)) return ["knowledge", "ATLAS"];
   const casual = payload ? null : detectCasual(text, previousIntent);
   if (casual === "lanjut" || casual === "answer") return ["casual", `casual:${casual}`];

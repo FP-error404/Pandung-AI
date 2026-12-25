@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.4.2"'), "service worker cache v6.4.2");
+check(sw.includes('const CACHE = "pandung-v6.4.4"'), "service worker cache v6.4.4");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -542,6 +542,38 @@ check(!brain.importBrain({ turns: [] }) && brain.importBrain(dump), "validasi im
 check(proses("apa yang lu ingat tentang gue?").text.includes("Budi"), "impor mengembalikan ingatan");
 proses("hapus semua data"); await brain.brainSettled();
 check(store.size === 0, "otak terhapus total");
+clean();
+
+// v6.4.3 Context Carry-Over & Opinion
+for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
+  clean(); proses("kenapa bumi datar?", mode);
+  const a = proses("Menurut lu bumi datar atau bulat?", mode);
+  check(a.intent === "opinion_followup" && a.text.includes("geoid"), `opini bumi ${mode}`);
+}
+for (const q of ["lu percaya gak bumi datar?", "mnurut lu bumi bulaat?"]) { clean(); check(proses(q).text.includes("geoid"), q); }
+clean(); check(proses("lu lagi ngapain?").intent === "casual", "lagi ngapain tetap casual");
+for (const q of ["terus?", "kok bisa?"]) { clean(); proses("kenapa gula rasanya manis?"); const a = proses(q); check(a.trace[0].konsep === "science.sweet" && a.trace[0].contextUsed, `gula: ${q}`); }
+clean(); const m = proses("kamu tahu manhwa gak?"); check(m.intent === "opinion_followup" && m.text.includes("manhwa"), "manhwa");
+clean(); proses("kenapa bumi datar?"); proses("2+2"); check(proses("lu percaya?").intent !== "opinion_followup", "ganti topik membersihkan konteks");
+clean();
+
+// v6.4.4
+const say = (q, m = "badung") => proses(q, m);
+clean(); check(say("knp gula manis bgt sih?").trace[0].konsep === "science.sweet", "slang atlas");
+clean(); check(say("gmn cara kpk 12 18").text.includes("36"), "slang kpk");
+for (const q of ["gw mager bgt nih", "lu lg apa?", "gua baru beli motor", "lagi baca manhwa", "baru nyemil bakso"]) { clean(); const r = say(q); check(r.intent === "casual", `${q} -> ${r.intent}: ${r.text}`); }
+for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
+  clean(); say("kenapa bumi datar?", mode);
+  const out = ["menurut lu?", "terus?", "contohnya?", "akibatnya?", "terus?"].map((q) => say(q, mode));
+  check(new Set(out.map((r) => r.trace[0].sudut)).size === 5, `sudut maju ${mode}`);
+  if (mode === "sopan" || mode === "jawa") check(!out.some((r) => /anjir|micin|bestie|\bbre\b/i.test(r.text)), `tanpa slang berat ${mode}`);
+}
+clean(); say("kenapa bumi datar?"); say("menurut lu?"); await brain.brainSettled();
+const engine = await import("../core/engine.js");
+resetConversationState(); engine.restoreContext();
+check(say("terus?").trace[0].sudut === "penyebab", "ledger pulih setelah reload");
+say("hapus semua data"); await brain.brainSettled(); resetConversationState(); engine.restoreContext();
+check(say("terus?").intent !== "opinion_followup", "hapus membersihkan ledger");
 clean();
 
 console.log(`${fail} gagal`);

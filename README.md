@@ -202,6 +202,16 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.4.4 — Lexicon Engine
+- Kamus slang/kategori (`data/lexicon-id.js`), normalisasi hanya saat kalimat asli tidak kebaca.
+- Sudut jawaban bergiliran, ledger tersimpan 24 jam di Persistent Brain.
+
+## v6.4.3 — Context Carry-Over & Opinion Engine
+
+- Context Ledger (`core/context.js`): topik aktif disimpan selama obrolan, berlaku 4 giliran, diganti/dihapus saat topik berubah.
+- Opinion Engine (`skills/opinion.js`) + Myth Bank 12 entri (`data/myth-bank.js`).
+- Prioritas: math/coding/prank/misi/academy > opini/lanjutan > Atlas > casual/smalltalk > chatty > fallback.
+
 ## v6.4.2 — Persistent Brain
 
 - `core/brain.js`: 30 ringkasan giliran, topik terakhir, ingatan, dan mode di IndexedDB; cadangan localStorage.

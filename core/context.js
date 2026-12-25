@@ -53,3 +53,17 @@ export function detectItem(input) {
   if (!kind) return null;
   return { op, kind, position: ORDINALS[m[3].toLowerCase()] ?? Number(m[3].match(/\d+/)[0]) };
 }
+
+// Context Ledger: topik aktif selama obrolan, kedaluwarsa setelah TTL giliran.
+const TTL = 4;
+export const ledger = { ref: null, used: [], activeTopic: null, activeIntent: null, lastUnknownTopic: null, turnsLeft: 0 };
+export function resetLedger() {
+  Object.assign(ledger, { ref: null, used: [], activeTopic: null, activeIntent: null, lastUnknownTopic: null, turnsLeft: 0 });
+}
+export function ageLedger() {
+  if (ledger.turnsLeft > 0 && --ledger.turnsLeft === 0) resetLedger();
+}
+export function setTopic(ref, intent, unknown = false) {
+  if (ref.topic !== ledger.activeTopic) ledger.used = [];
+  Object.assign(ledger, { ref, activeTopic: ref.topic, activeIntent: intent, lastUnknownTopic: unknown ? ref.topic : null, turnsLeft: TTL });
+}

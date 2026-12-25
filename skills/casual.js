@@ -45,7 +45,7 @@ export function casualReply(kind, input, mode) {
   if (ask) return ASK_BACK[ask];
   const row = T.find((r) => r[0] === kind);
   const list = row[mode === "sopan" ? 3 : mode === "jawa" ? 4 : 2].split("|");
-  let out = pick(kind === "self" && /masak|makan/i.test(input) ? list.slice(0, 1) : list, `casual:${mode}:${kind}`).replace("{w}", topic ?? "itu");
+  let out = pick(kind === "self" && /masak|makan/i.test(input) ? list.slice(0, 1) : kind === "self" && /ngapain/i.test(input) ? list.filter((x) => !/masak|makan/i.test(x)) : list, `casual:${mode}:${kind}`).replace("{w}", topic ?? "itu");
   if (kind === "riddle") riddle = RIDDLES[Object.keys(RIDDLES).find((k) => new RegExp(k === "leher" ? "leher|gulu" : "diisi").test(out))];
   return mode === "gaul" ? out.replace(/\bbre\b/g, "bestie").replace(/\blu\b/g, "lo") : out;
 }

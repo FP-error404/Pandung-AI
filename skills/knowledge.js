@@ -28,7 +28,7 @@ export function findTopic(input) {
 // ---- Knowledge Atlas ----
 const SYN = { knp: "kenapa", knpa: "kenapa", knapa: "kenapa", napa: "kenapa", mengapa: "kenapa", kok: "kenapa", gmn: "gimana", bagaimana: "gimana", aer: "air", lautan: "laut", mendidih: "didih", ngambang: "mengapung", tanaman: "tumbuhan" };
 const CUES = new Set(["kenapa", "apa", "apaan", "gimana", "jelasin", "jelaskan", "proses", "pengertian"]);
-const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba".split(" ")]);
+const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba banget".split(" ")]);
 // Kata sah yang mirip istilah pack; jangan dianggap typo.
 const REAL = new Set(["hutan", "hujat", "lagi", "laun"]);
 

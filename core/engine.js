@@ -31,6 +31,11 @@ import { detectCasual, casualReply, resetCasual, mirrorReply, unknownReply, keyw
 import { knowledgeReady } from "./knowledge.js";
 import { saveBrain, recordTurn, forgetTurns, describeBrain, wipeBrain } from "./brain.js";
 import { forgetTarget } from "./profile-memory.js";
+import { detectOpinion, opinionReply, topicOf } from "../skills/opinion.js";
+import { normalizeText } from "./normalize.js";
+import { isStatement, statementReply, lexiconHit } from "../skills/statement.js";
+import { saveLedger, loadLedger } from "./brain.js";
+import { ledger, resetLedger, ageLedger, setTopic } from "./context.js";
 import { memory, remember, lastProblem, resetMemory } from "./memory.js";
 import { getVoice } from "./voice.js";
 
@@ -133,6 +138,7 @@ export function resetConversationState() {
 // Semua yang hanya hidup selama obrolan: memori, pertanyaan tertunda, dan entitas.
 function resetContext() {
   resetMemory();
+  resetLedger();
   resetDialog();
   resetEntities();
   resetPersonality();
@@ -236,6 +242,8 @@ function answer(intent, input, pack, voice, mode) {
       if (hit) return { text: composeAnswer(hit, mode), entities: { topik: hit.concept.topic }, extras: { atlas: { konsep: hit.concept.id, skor: hit.score, detail: hit.depth } } };
       return { text: FACTS[findTopic(input)], entities: { topik: findTopic(input) } };
     }
+    case "opinion_followup":
+      return opinionReply(detectOpinion(input), mode);
     case "workshop": {
       const example = /neon/i.test(input) ? "neon" : /counter/i.test(input) ? "counter" : /kartu/i.test(input) ? "kartu" : undefined;
       return { text: "Workshop gue buka. Ubah kodenya, terus pencet Run aman (atau Run interaktif buat yang butuh klik).", action: { type: "workshop", example } };
@@ -341,6 +349,7 @@ function answer(intent, input, pack, voice, mode) {
 }
 
 const SKILLS = {
+  opinion_followup: "opinionReply",
   mission: "createMission", missionctl: "decideMission",
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
@@ -348,7 +357,7 @@ const SKILLS = {
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions], ["Persistent Brain", wipeBrain]];
@@ -383,10 +392,37 @@ function settle(text, result) {
 const makeTrace = (input, understood, intent, rule, skill, language, memoryUsed, before) =>
   ({ input, intent, matchedRule: rule, skill, language, memoryUsed, ...(understood !== input ? { understood } : {}), state: `${before} → ${dialogState()}` });
 
+// Topik baru menggantikan yang lama; ganti obrolan total menghapusnya.
+export function restoreContext() {
+  const saved = loadLedger();
+  if (!saved || ledger.ref) return;
+  setTopic(saved.ref, "restore", saved.unknown);
+  ledger.used = [...saved.used];
+}
+// Normalisasi hanya dipakai kalau kalimat asli tidak kebaca jelas.
+const LOOSE = new Set(["fallback", "unknown", "casual", "chatty"]);
+function understand(original, pack) {
+  const input = resolveContext(original, memory.turns.at(-1)?.intent);
+  let found = { input, pair: classify(input, pack) };
+  const plain = normalizeText(input);
+  if (plain !== input.toLowerCase()) {
+    const pair = classify(plain, pack);
+    if (pair[1] === "CRISIS" || LOOSE.has(found.pair[0])) found = { input: plain, pair };
+  }
+  const [intent, rule] = found.pair;
+  if ((intent === "fallback" || (intent === "casual" && !/lanjut|answer|self|activity|riddle|fun/.test(rule))) && isStatement(plain)) return { input: plain, pair: ["casual", "LEXICON"] };
+  return found;
+}
+function updateLedger(input, intent, rule, result) {
+  if (intent === "opinion_followup") { setTopic(result.extras.topicRef, intent); ledger.used = result.extras.usedAngles; return; }
+  if (intent === "knowledge" && result.extras?.atlas) return setTopic({ topic: result.entities.topik, concept: result.extras.atlas.konsep }, intent);
+  if (intent === "unknown") { const ref = topicOf(input); if (ref) setTopic(ref, intent, true); return; }
+  if (["math", "coding", "knowledge", "prank", "learn"].includes(intent) || rule === "casual:sambung" || intent === "fallback") resetLedger();
+}
+
 function runTask(original, pack, mode) {
   const before = dialogState();
-  const input = resolveContext(original, memory.turns.at(-1)?.intent);
-  const [intent, rule] = classify(input, pack);
+  const { input, pair: [intent, rule] } = understand(original, pack);
   if (rule === "CRISIS") markSerious();
   if (intent !== "math") observe(input.toLowerCase().replace(/\W+/g, " "));
   if (intent === "tool" && detectTool(input).tool === "wipe") {
@@ -396,14 +432,16 @@ function runTask(original, pack, mode) {
   const usedName = intent === "greeting" && Boolean(getName());
   const memoryUsed = input !== original || ["followup", "recall", "vault", "item", "context"].includes(intent) || usedName;
   const voice = getVoice(mode);
-  const result = withQuestion(answer(intent, input, pack, voice, mode), voice);
+  const result = withQuestion(rule === "LEXICON" ? statementReply(input, mode) : answer(intent, input, pack, voice, mode), voice);
   if (intent === "vault" && detectVault(input).type === "wipe") resetContext();
   else {
     remember(input, intent, result.extras?.findings);
     settle(input, result);
+    updateLedger(input, intent, rule, result);
+    saveLedger(ledger.ref ? { ref: ledger.ref, used: ledger.used, unknown: Boolean(ledger.lastUnknownTopic), at: Date.now() } : null);
   }
   if (result.code && intent === "prank") result.code.preview = true;
-  return { ...result, intent, trace: { ...makeTrace(original, input, intent, rule, rule === "ATLAS" ? "Knowledge Atlas" : SKILLS[intent], mode, memoryUsed, before), ...result.extras?.atlas } };
+  return { ...result, intent, trace: { ...makeTrace(original, input, intent, rule, rule === "ATLAS" ? "Knowledge Atlas" : SKILLS[intent], mode, memoryUsed, before), ...result.extras?.atlas, ...(lexiconHit(input) && { kategori: `${lexiconHit(input).word} → ${lexiconHit(input).kategori}` }) } };
 }
 
 // null kalau pesan ini bukan jawaban atas pertanyaan yang tertunda.
@@ -457,6 +495,7 @@ export function proses(userText, mode = "badung") {
   state.totalMsg += 1;
   state.micin = Math.min(10, Math.floor(state.totalMsg / 3));
   nextTurn();
+  ageLedger();
 
   const answered = runAnswer(input, pack, normalizeMode(mode));
   const tasks = answered ? [input] : planTasks(input, pack);

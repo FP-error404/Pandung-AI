@@ -95,7 +95,7 @@
     import { initPanels, runActions } from "./ui/panels.js";
     import { initBrain, exportBrain, importBrain, brainSettled } from "./core/brain.js";
     import { knowledgeReady, loadKnowledge } from "./core/knowledge.js";
-    import { proses, getMicinLevel, getLangPack, getTransition, getSavedMode, saveMode } from "./core/engine.js";
+    import { proses, getMicinLevel, getLangPack, getTransition, getSavedMode, saveMode, restoreContext } from "./core/engine.js";
 
     const chatLog = document.querySelector("#chat-log");
     const chatForm = document.querySelector("#chat-form");
@@ -224,7 +224,7 @@
       box.className = "trace-box";
       box.hidden = true;
       box.textContent = trace.map((t, i) =>
-        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}${t.konsep ? `\nKonsep: ${t.konsep}\nSkor: ${t.skor}\nDetail: ${t.detail}` : ""}`
+        `Langkah ${i + 1}\nInput: ${t.input}\nIntent: ${t.intent}\nAturan: ${t.matchedRule}\nSkill: ${t.skill}\nBahasa: ${t.language}\nPakai memori: ${t.memoryUsed ? "ya" : "tidak"}${t.understood ? `\nDipahami sebagai: ${t.understood}` : ""}\nState: ${t.state}${t.aturanOpini ? `\nTopik aktif: ${t.activeTopic}\nPakai konteks: ${t.contextUsed ? "ya" : "tidak"}${t.mythId ? `\nMitos: ${t.mythId}` : ""}` : ""}${t.kategori ? `\nKategori: ${t.kategori}` : ""}${t.sudut ? `\nSudut: ${t.sudut}` : ""}${t.konsep ? `\nKonsep: ${t.konsep}` : ""}${t.skor ? `\nSkor: ${t.skor}` : ""}${t.detail ? `\nDetail: ${t.detail}` : ""}`
       ).join("\n\n") + "\n\nDijawab aturan lokal, tanpa LLM.";
       content.append(makeButton("🧠 Kok bisa?", () => { box.hidden = !box.hidden; }), box);
     }
@@ -268,6 +268,7 @@
       }
     }
 
+    queueMicrotask(() => brainSettled().then(restoreContext));
     initBrain(({ ok, backend, count }) => {
       brainBadge.textContent = ok ? "🧠 Aktif" : "🧠 Gagal";
       brainBadge.title = `Memori ${ok ? "aktif" : "gagal disimpan"} · ${backend} · ${count} giliran`;
