@@ -12,7 +12,7 @@ import { detectSmalltalk, SMALLTALK } from "../skills/smalltalk.js";
 import { CHATTY_REPLIES, detectChatty } from "../skills/chatty.js";
 import { detectVault, runVault, getName, loadProfile, saveProfile } from "./profile-memory.js";
 import { hasCodePayload } from "../skills/coding.js";
-import { findMission, createMission, decideMission, resetMissions } from "./mission.js";
+import { pendingMission, findMission, createMission, decideMission, resetMissions } from "./mission.js";
 import { nextTurn, track, trackText, recall, resetEntities } from "./entities.js";
 import { resolveContext, detectItem, isMathContinuation } from "./context.js";
 import { dialogState, resetDialog, expect, takeAnswer } from "./dialog.js";
@@ -35,11 +35,16 @@ import { detectOpinion, opinionReply, topicOf } from "../skills/opinion.js";
 import { route, talk, flavor, resetConvo, dropTopic, convo } from "../skills/echo.js";
 import { normalizeText } from "./normalize.js";
 import { isStatement, statementReply, lexiconHit } from "../skills/statement.js";
+import { MATH_HELP, guardRule } from "../skills/guard.js";
 import { seedConvo } from "../skills/echo.js";
 import { seedTopic } from "../skills/casual.js";
 import { saveLedger, loadLedger, recentTurns } from "./brain.js";
 import { ledger, resetLedger, ageLedger, setTopic } from "./context.js";
-import { memory, remember, lastProblem, resetMemory } from "./memory.js";
+import { memory, remember, lastProblem, resetMemory, snapshotMemory, restoreMemory, forgetMemory } from "./memory.js";
+import { snapshotEntities, restoreEntities, forgetEntities } from "./entities.js";
+import { snapshotDialog, restoreDialog } from "./dialog.js";
+import { snapshotAtlas, restoreAtlas } from "../skills/knowledge.js";
+import { saveContext, loadContext, importBrain, wipePending } from "./brain.js";
 import { getVoice } from "./voice.js";
 
 const LANGUAGES = Object.freeze({
@@ -248,6 +253,8 @@ function answer(intent, input, pack, voice, mode) {
     }
     case "opinion_followup":
       return opinionReply(detectOpinion(input), mode);
+    case "math_help_request":
+      return { text: MATH_HELP[mode] };
     case "workshop": {
       const example = /neon/i.test(input) ? "neon" : /counter/i.test(input) ? "counter" : /kartu/i.test(input) ? "kartu" : undefined;
       return { text: "Workshop gue buka. Ubah kodenya, terus pencet Run aman (atau Run interaktif buat yang butuh klik).", action: { type: "workshop", example } };
@@ -265,10 +272,18 @@ function answer(intent, input, pack, voice, mode) {
       const command = detectVault(input);
       const before = loadProfile().facts;
       let text = runVault(command, voice.vault);
-      if (command.type === "wipe") wipeBrain();
+      if (command.type === "wipe") {
+        wipeBrain();
+        if (wipePending()) text += "\nDatabase otak masih diproses, hasil akhirnya gue kabarin.";
+        return { text, action: { type: "brain-wipe" } };
+      }
       else if (command.type === "forget") {
         const kept = loadProfile().facts.map((f) => f.value);
         const gone = before.map((f) => f.value).filter((v) => !kept.includes(v));
+        const needles = [forgetTarget(command.target), ...gone].map((t) => t.toLowerCase()).filter((t) => t.length >= 3);
+        const hit = (t) => needles.some((n) => String(t ?? "").toLowerCase().includes(n));
+        forgetMemory(hit);
+        forgetEntities(hit);
         if (forgetTurns([forgetTarget(command.target), ...gone]) && text === voice.vault.notFound) text = voice.vault.forgot;
       } else if (command.type === "save") saveBrain();
       else if (command.type === "list") text += describeBrain();
@@ -353,6 +368,7 @@ function answer(intent, input, pack, voice, mode) {
 }
 
 const SKILLS = {
+  math_help_request: "mintaSoal", self_banter: "guardReply", correction: "correctionReply",
   opinion_followup: "opinionReply",
   mission: "createMission", missionctl: "decideMission",
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
@@ -361,7 +377,7 @@ const SKILLS = {
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions], ["Persistent Brain", wipeBrain]];
@@ -372,7 +388,9 @@ export function wipeAll() {
   return { ok: failed.length === 0, failed };
 }
 
-const wipeMessage = ({ ok, failed }) => ok
+const wipeMessage = ({ ok, failed }) => ok && wipePending()
+  ? "Penyimpanan lokal sudah dibersihkan. Database otak masih diproses, hasil akhirnya gue kabarin."
+  : ok
   ? "Ingatan, catatan, tugas, timer, progres belajar, kode Workshop, dan riwayat misi sudah dihapus."
   : `⚠️ Penghapusan BELUM berhasil semua. Masih mungkin tersimpan: ${failed.join(", ")}.\nCoba lagi, atau hapus data situs ini lewat pengaturan browser.`;
 
@@ -396,6 +414,33 @@ function settle(text, result) {
 const makeTrace = (input, understood, intent, rule, skill, language, memoryUsed, before) =>
   ({ input, intent, matchedRule: rule, skill, language, memoryUsed, ...(understood !== input ? { understood } : {}), state: `${before} → ${dialogState()}` });
 
+// Data yang tidak masuk riwayat permanen.
+const PRIVATE = ["vault", "brain", "tool", "item", "recall", "context"];
+
+function saveSession() {
+  const data = { ...snapshotMemory(), entities: snapshotEntities(), math: state.lastMath, atlas: snapshotAtlas(), pending: snapshotDialog() };
+  // Sehabis hapus data isinya kosong; jangan bikin penyimpanan baru.
+  if (data.turns.length || data.entities.length || data.pending) saveContext(data);
+}
+
+function restoreSession() {
+  const saved = loadContext();
+  if (!saved) return;
+  restoreMemory(saved);
+  restoreEntities(saved.entities);
+  restoreAtlas(saved.atlas);
+  restoreDialog(saved.pending, saved.at);
+  state.lastMath = saved.math;
+}
+
+// Impor langsung dipakai, tanpa reload.
+export function importOtak(data) {
+  if (!importBrain(data)) return false;
+  resetConversationState();
+  restoreContext();
+  return true;
+}
+
 // Topik baru menggantikan yang lama; ganti obrolan total menghapusnya.
 export function restoreContext() {
   if (!memory.turns.length) {
@@ -404,6 +449,7 @@ export function restoreContext() {
       if (["casual", "fallback"].includes(turn.i)) { seedTopic(keywordOf(turn.u)); seedConvo(turn.u); }
       else if (turn.i !== "opinion_followup") dropTopic();
     }
+    restoreSession();
   }
   const saved = loadLedger();
   if (!saved || ledger.ref) return;
@@ -422,7 +468,7 @@ function understand(original, pack) {
   }
   const [intent, rule] = found.pair;
   const free = rule === "CRISIS" || hasCodePayload(plain) ? null : route(plain, intent);
-  if (free) return { input: plain, pair: [["ECHO", "GRAPH"].includes(free) && !isStatement(plain) ? intent : "casual", free] };
+  if (free) return { input: plain, pair: [["ECHO", "GRAPH"].includes(free) && !isStatement(plain) ? intent : ({ SELF: "self_banter", BAMBU: "self_banter", KOREKSI: "correction" })[free] ?? "casual", free] };
   if ((intent === "fallback" || (intent === "casual" && !/lanjut|answer|self|activity|riddle|fun/.test(rule))) && isStatement(plain)) return { input: plain, pair: ["casual", "LEXICON"] };
   return found;
 }
@@ -441,6 +487,8 @@ function updateLedger(input, intent, rule, result) {
 
 function runTask(original, pack, mode) {
   const before = dialogState();
+  // Koreksi saat ada misi menunggu = batalkan misinya.
+  const cancelled = guardRule(original.toLowerCase()) === "KOREKSI" && pendingMission() ? decideMission(false) : null;
   const { input, pair: [intent, rule] } = understand(original, pack);
   if (rule === "CRISIS") markSerious();
   if (intent !== "math") observe(input.toLowerCase().replace(/\W+/g, " "));
@@ -451,19 +499,20 @@ function runTask(original, pack, mode) {
   const usedName = intent === "greeting" && Boolean(getName());
   const memoryUsed = input !== original || ["followup", "recall", "vault", "item", "context"].includes(intent) || usedName;
   const voice = getVoice(mode);
-  const free = ["DADU","PILIH","FAKTA","NGELAMUN","SINDIR","NGERTI","KLARIFIKASI","INTERJECT","GRAPH","ECHO"].includes(rule);
-  const result = withQuestion(rule === "DEV_NATURAL" ? devReply(input) : free ? talk(rule, input, mode) : rule === "LEXICON" ? statementReply(input, mode) : answer(intent, input, pack, voice, mode), voice);
+  const free = ["DADU","PILIH","FAKTA","NGELAMUN","SELF","BAMBU","KOREKSI","NGERTI","KLARIFIKASI","INTERJECT","GRAPH","ECHO"].includes(rule);
+  const result = withQuestion(rule === "DEV_NATURAL" ? devReply(input) : free ? talk(rule, input, mode, memory.turns.at(-1)?.intent) : rule === "LEXICON" ? statementReply(input, mode) : answer(intent, input, pack, voice, mode), voice);
   if (intent === "vault" && detectVault(input).type === "wipe") resetContext();
   else {
-    remember(input, intent, result.extras?.findings);
+    remember(input, intent, result.extras?.findings, rule === "CRISIS" || PRIVATE.includes(intent));
     settle(input, result);
     // Obrolan bebas tidak menghapus ledger kecuali membuka topik baru.
     if (!free) updateLedger(input, intent, rule, result);
-    else if (rule === "ECHO") resetLedger();
+    else if (rule === "ECHO" || rule === "KOREKSI") resetLedger();
     if (["math","coding","knowledge","opinion_followup","prank","learn"].includes(intent)) dropTopic();
     saveLedger(ledger.ref ? { ref: ledger.ref, used: ledger.used, unknown: Boolean(ledger.lastUnknownTopic), at: Date.now() } : null);
   }
   const vibe = flavor(input, result, rule, intent, mode);
+  if (cancelled) result.text = `Misi yang nunggu konfirmasi gue batalin. ${result.text}`;
   if (result.code && intent === "prank") result.code.preview = true;
   return { ...result, intent, trace: { ...makeTrace(original, input, intent, rule, rule === "ATLAS" ? "Knowledge Atlas" : SKILLS[intent], mode, memoryUsed, before), ...result.extras?.atlas, ...vibe, ledger: ledger.activeTopic ?? convo.topic ?? "-", ...(lexiconHit(input) && { kategori: `${lexiconHit(input).word} → ${lexiconHit(input).kategori}` }) } };
 }
@@ -540,8 +589,9 @@ export function proses(userText, mode = "badung") {
   const topic = ["followup", "recall", "multi"].includes(intent) ? memory.focus.intent : intent;
 
   // Perintah data dan pesan krisis tidak masuk riwayat permanen.
-  const PRIVATE = ["vault", "brain", "tool", "item", "recall", "context"];
   if (!results.some((r) => PRIVATE.includes(r.intent) || r.trace.matchedRule === "CRISIS")) recordTurn(input, text, last.entities?.topik ?? keywordOf(input), last.intent);
+
+  if (!results.some((r) => r.trace.matchedRule === "CRISIS")) saveSession();
 
   return makeResponse(text, topic, code, { ...last.extras, intent, actions: results.map((r) => r.action).filter(Boolean), trace: results.map((r) => r.trace) });
 }

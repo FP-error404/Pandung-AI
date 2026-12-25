@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.0"'), "service worker cache v6.7.0");
+check(sw.includes('const CACHE = "pandung-v6.7.2"'), "service worker cache v6.7.2");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -584,7 +584,7 @@ const chain = ["action dong", "terus?", "kok gitu?", "emang?", "terus apa?"].map
 check(new Set(chain.map((r) => r.trace[0].node)).size === 5, `graph maju: ${chain.map((r) => r.trace[0].node)}`);
 clean(); say("kenapa bumi datar?"); check(say("kirain bumi mitos wkwk").text.includes("nyata"), "klarifikasi bumi");
 for (const q of ["wkwk", "oh gitu", "masa?"]) { clean(); say("kenapa bumi datar?"); const r = say(q); check(/bumi/i.test(r.text), `interjeksi ${q}: ${r.text}`); }
-for (const q of ["lempar dadu", "pilih kopi atau teh", "fakta unik", "panda cupu"]) { clean(); check(say(q).intent === "casual", q); }
+for (const q of ["lempar dadu", "pilih kopi atau teh", "fakta unik", "panda cupu"]) { clean(); check(say(q).intent === (q === "panda cupu" ? "self_banter" : "casual"), q); }
 clean(); check(say("2+2 berapa?").text.includes("4"), "math aman");
 clean(); say("panda cupu"); say("panda cupu"); check(say("panda cupu").text.includes("3x"), "spam 3x");
 
@@ -618,6 +618,35 @@ check(say("terus?").trace[0].node === "hiburan.0", "follow-up setelah reload");
 check(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes("Kecocokan gaya:"), "label gaya");
 check(!readFileSync(new URL("../README.md", import.meta.url), "utf8").split("\n").some((l) => /^## v6.*\\n/.test(l)), "README rapi");
 clean();
+
+// v6.7.1
+for (const [q, want] of [["Baik dong ,btw bantuin gua ngerjain soal matematika dong", "math_help_request"], ["ngerjain temen gua dong", "prank"], ["Pandung kok lu aneh banget", "self_banter"], ["Makan bambu Mulu lu", "self_banter"], ["ngunyah bambu melulu", "self_banter"], ["lagi makan nasi sama ikan", "casual"]]) {
+  clean(); const r = say(q); check(r.intent === want && !/Pandung\?|Lahap bre/.test(r.text), `${q} -> ${r.intent}: ${r.text}`);
+  clean(); check(auto(q).intent === want, `auto: ${q}`);
+}
+clean(); say("ngerjain temen gua dong"); const fix = say("Oy bukan itu"); check(fix.intent === "correction" && fix.text.includes("bukan prank") && !/drama|bambu/.test(fix.text), `koreksi: ${fix.text}`);
+tone.resetTone(); clean();
+
+// v6.7.2 pemulihan konteks
+const kosong = async () => { brain.wipeBrain(); resetConversationState(); await brain.brainSettled(); };
+const muatUlang = async () => { await brain.brainSettled(); resetConversationState(); engine.restoreContext(); };
+await kosong(); say("Kenapa langit biru?"); await muatUlang();
+let rr = say("Jelasin lebih gampang.");
+check(rr.intent === "knowledge" && rr.trace[0].konsep === "science.sky_blue", `sains setelah reload: ${rr.intent}`);
+await kosong(); say("Hitung 25 x 4"); await muatUlang();
+rr = say("Terus dibagi 5?"); check(rr.intent === "math" && /\b20\b/.test(rr.text), `hitungan setelah reload: ${rr.text}`);
+await kosong(); say("2+2"); await muatUlang(); check(say("cara ngitungnya").text.includes("4"), "langkah hitung setelah reload");
+await kosong(); rr = say("cek kode ini\nfunction a() { return 1;"); const temuan = rr.trace[0].intent === "coding" && memory.problem.findings[0]?.message;
+await muatUlang(); check(Boolean(temuan) && say("masih inget masalah tadi?").text.includes(temuan), "temuan debug setelah reload");
+await kosong(); say("Hitung 25 x 4"); await brain.brainSettled(); const berkas = JSON.parse(JSON.stringify(brain.exportBrain()));
+await kosong(); check(engine.importOtak(berkas) && say("Terus dibagi 5?").text.includes("20"), "impor langsung dipakai");
+await kosong(); say("gue Budi lagi makan"); say("lupakan budi"); say("2+2"); await brain.brainSettled();
+check(!/budi/i.test(JSON.stringify(brain.exportBrain().context)), "lupakan tidak tersimpan ulang");
+await kosong(); say("password gue rahasia123"); await brain.brainSettled(); check(!JSON.stringify(brain.exportBrain()).includes("rahasia123"), "rahasia tidak masuk konteks");
+globalThis.indexedDB = { deleteDatabase() { const q = {}; queueMicrotask(() => q.onblocked()); return q; } };
+rr = say("hapus semua data"); check(rr.text.includes("masih diproses"), "tidak klaim sukses duluan");
+check((await brain.wipeSettled()) === false, "gagal hapus database dilaporkan");
+delete globalThis.indexedDB; await kosong();
 
 console.log(`${fail} gagal`);
 process.exit(fail ? 1 : 0);

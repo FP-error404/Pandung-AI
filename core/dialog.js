@@ -77,3 +77,7 @@ export function takeAnswer(input, classify) {
   if (tries === 0 && (mumbled || ((kind === "timer" || kind === "mission") && intent === "fallback"))) return { kind, action: "retry" };
   return null;
 }
+
+// Pertanyaan tertunda hanya dipulihkan kalau masih baru. Konfirmasi misi sengaja tidak: harus ditanya ulang.
+export const snapshotDialog = () => (pending && pending.kind !== "confirm" ? { ...pending } : null);
+export const restoreDialog = (saved, at) => { if (saved && Date.now() - at < 6e5) pending = { ...saved }; };

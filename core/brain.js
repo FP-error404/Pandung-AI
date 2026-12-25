@@ -4,7 +4,25 @@ import { loadProfile, saveProfile, SECRET } from "./profile-memory.js";
 
 const DB = "pandung-brain", KEY = "pandung.brain.v1", MAX = 30;
 const MODES = ["badung", "gaul", "sopan", "jawa"];
-const blank = () => ({ version: 1, savedAt: 0, turns: [], topic: null, ledger: null, tone: null, facts: [], mode: null });
+const blank = () => ({ version: 1, savedAt: 0, turns: [], topic: null, ledger: null, tone: null, facts: [], mode: null, context: null });
+const ENTITIES = ["angka", "satuan", "topik", "mapel", "file", "fungsi", "proyek"];
+const SLOTS = ["timer", "note", "tasks", "mission", "error", "code"];
+const safe = (v) => isStr(v) && !SECRET.test(v);
+const findings = (v) => list(v).filter((f) => isObj(f) && safe(f.message) && (f.fix === undefined || safe(f.fix))).map(({ severity, message, fix }) => ({ severity, message, fix }));
+const turnOf = (t) => isObj(t) && safe(t.user) && isStr(t.intent)
+  ? { user: t.user.slice(0, 200), intent: t.intent, entity: safe(t.entity) ? t.entity : null, findings: findings(t.findings) } : null;
+// Satu penyaring untuk simpan, muat, dan impor: data rahasia atau bentuk rusak dibuang.
+const cleanContext = (c) => !isObj(c) ? null : {
+  at: num(c.at),
+  turns: list(c.turns).map(turnOf).filter(Boolean).slice(-8),
+  focus: turnOf(c.focus),
+  problem: turnOf(c.problem),
+  entities: list(c.entities).filter((e) => Array.isArray(e) && ENTITIES.includes(e[0]) && (Number.isFinite(e[1]) || safe(e[1])) && Number.isFinite(e[2])),
+  math: isObj(c.math) && safe(c.math.expression) && safe(c.math.formattedResult) && Array.isArray(c.math.steps) && c.math.steps.every(safe)
+    ? { expression: c.math.expression, formattedResult: c.math.formattedResult, steps: c.math.steps } : null,
+  atlas: isObj(c.atlas) && isStr(c.atlas.id) ? { id: c.atlas.id, score: num(c.atlas.score), depth: isStr(c.atlas.depth) ? c.atlas.depth : "normal" } : null,
+  pending: isObj(c.pending) && SLOTS.includes(c.pending.kind) ? { kind: c.pending.kind, tries: num(c.pending.tries) } : null
+};
 const normalize = (d) => isObj(d) && d.version === 1 && Array.isArray(d.turns) ? {
   version: 1, savedAt: num(d.savedAt),
   turns: d.turns.filter((t) => isObj(t) && isStr(t.u) && isStr(t.b) && !SECRET.test(`${t.u} ${t.b}`)).slice(-MAX),
@@ -12,7 +30,8 @@ const normalize = (d) => isObj(d) && d.version === 1 && Array.isArray(d.turns) ?
   facts: list(d.facts).filter((f) => isObj(f) && isStr(f.key) && isStr(f.value) && !SECRET.test(f.value)).slice(-20),
   ledger: isObj(d.ledger) && isObj(d.ledger.ref) && isStr(d.ledger.ref.topic) && Array.isArray(d.ledger.used) && !SECRET.test(d.ledger.ref.topic) ? d.ledger : null,
   tone: isObj(d.tone) && isStr(d.tone.tone) ? d.tone : null,
-  mode: MODES.includes(d.mode) ? d.mode : null
+  mode: MODES.includes(d.mode) ? d.mode : null,
+  context: cleanContext(d.context)
 } : null;
 
 let enabled = false, state = blank(), queue = Promise.resolve(true), generation = 0, listener = () => {};
@@ -47,7 +66,7 @@ export function initBrain(onChange = () => {}) {
     try { stored = normalize(await idb("get")); backend = "IndexedDB"; } catch { backend = "localStorage"; }
     const newest = [stored, read(KEY, normalize)].filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)[0];
     if (!newest || started !== generation) return true;
-    state = { ...newest, turns: [...newest.turns, ...state.turns].slice(-MAX), topic: state.topic ?? newest.topic, ledger: state.ledger ?? newest.ledger, tone: state.tone ?? newest.tone };
+    state = { ...newest, turns: [...newest.turns, ...state.turns].slice(-MAX), topic: state.topic ?? newest.topic, ledger: state.ledger ?? newest.ledger, tone: state.tone ?? newest.tone, context: state.context ?? newest.context };
     const profile = loadProfile();
     if (!profile.facts.length && (newest.facts.length || newest.mode)) {
       saveProfile({ ...profile, facts: newest.facts, preferences: { language: profile.preferences.language ?? newest.mode } });
@@ -81,6 +100,13 @@ export function saveTone(data) {
 }
 export const loadTone = () => state.tone;
 
+export function saveContext(data) {
+  if (!enabled) return;
+  state.context = cleanContext({ ...data, at: Date.now() });
+  saveBrain();
+}
+export const loadContext = () => state.context && Date.now() - state.context.at < 864e5 ? structuredClone(state.context) : null;
+
 export const recentTurns = (n) => state.turns.filter((t) => Date.now() - t.t < 864e5).slice(-n);
 
 export function recordTurn(input, reply, topic, intent) {
@@ -96,6 +122,7 @@ export function forgetTurns(terms) {
   const before = state.turns.length;
   state.turns = state.turns.filter((t) => !hit(`${t.u} ${t.b}`));
   if (hit(state.topic)) state.topic = null;
+  if (hit(JSON.stringify(state.context ?? ""))) state.context = null;
   if (hit(state.ledger?.ref.topic)) state.ledger = null;
   saveBrain();
   return before - state.turns.length;
@@ -115,11 +142,15 @@ export function importBrain(data) {
   return true;
 }
 
+let wiped = Promise.resolve(true);
+export const wipeSettled = () => wiped;
+export const wipePending = () => enabled && Boolean(globalThis.indexedDB);
+
 export function wipeBrain() {
   generation += 1;
   state = blank();
   const ok = remove(KEY);
-  if (enabled) enqueue(async () => {
+  if (enabled) wiped = enqueue(async () => {
     let clean = ok;
     if (globalThis.indexedDB) clean = await new Promise((res) => {
       const request = indexedDB.deleteDatabase(DB);

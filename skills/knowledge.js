@@ -85,6 +85,9 @@ export function nearMiss(input) {
 let last = null;
 export const atlasSize = () => getConcepts().length;
 export const resetAtlas = () => { last = null; };
+// Hanya ID konsep yang disimpan; isinya diambil lagi dari Atlas saat dipakai.
+export const snapshotAtlas = () => last && { ...last };
+export const restoreAtlas = (saved) => { last = saved; };
 
 // Buang ekor permintaan ("... jelaskan lebih lengkap") sebelum retrieval.
 const TAIL = /(?:[?.!,;]\s*|\s+)(?:(?:tolong|coba)\s+)?(?:(?:jelasin|jelaskan)(?:\s+(?:yang|secara|dengan|pakai|pake|lebih|lengkap|detail|singkat|simpel|gampang|analogi|dong|ya))*|(?:dengan|pakai|pake)\s+analogi|(?:yang\s+)?lebih\s+(?:lengkap|detail|singkat|gampang))(?:\s+(?:dong|ya|bro|bre))*[\s?.!]*$/i;
@@ -92,7 +95,10 @@ export function findAtlas(input, previousIntent) {
   const all = words(input);
   const text = all.join(" ");
   const depth = DEPTHS.find(([, re]) => re.test(text))?.[0] ?? "normal";
-  if (previousIntent === "knowledge" && last && FOLLOW.test(text)) return { ...last, depth: depth === "normal" ? "lengkap" : depth };
+  if (previousIntent === "knowledge" && last && FOLLOW.test(text)) {
+    const concept = getConcepts().find((c) => c.id === last.id);
+    if (concept) return { concept, score: last.score, depth: depth === "normal" ? "lengkap" : depth };
+  }
   const found = search(words(String(input).replace(TAIL, "")));
   return found && { ...found, depth };
 }
@@ -105,7 +111,7 @@ const STYLE = {
 };
 
 export function composeAnswer(hit, mode) {
-  last = hit;
+  last = { id: hit.concept.id, score: hit.score, depth: hit.depth };
   const { concept, depth } = hit;
   const { simple, detailed } = concept.explanation;
   const next = getConcepts().find((c) => c.id === concept.related?.[0]);

@@ -11,7 +11,7 @@ Seluruh pemrosesan pesan dilakukan di browser. Karena menggunakan aturan dan pol
 - Badge **Micin Lv.X** naik satu level setiap tiga pesan pengguna, maksimal level 10.
 - Intent resolver (`core/intent.js`) menentukan maksud pesan sebelum memilih skill.
 - **Cortex** (`core/dialog.js`, `core/context.js`, `core/entities.js`): tugas beberapa giliran, sambungan konteks, dan pelacakan hal yang baru disebut. Semuanya aturan, bukan LLM.
-- Memori empat giliran (`core/memory.js`) untuk follow-up dan "masih inget masalah tadi?".
+- Memori delapan giliran (`core/memory.js`) untuk follow-up dan "masih inget masalah tadi?".
 - Voice composer (`core/voice.js`): satu karakter, empat gaya; penutup hanya saat pamit atau berterima kasih.
 - Small talk (gabut, ngopi, capek, kabar, bercanda). Pesan bernada krisis dijawab serius dengan nomor bantuan.
 - **Memory Vault**: `ingat ...`, `apa yang lu ingat tentang gue?`, `lupakan ...`, `hapus semua ingatan`. Tersimpan di localStorage perangkat ini (termasuk pilihan bahasa), tidak disinkronkan, bukan penyimpanan terenkripsi.
@@ -201,6 +201,17 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Follow-up: contoh, analogi, lebih gampang, akibat, lanjut (lewat `related`). Field baru konsep: `analogy`.
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
+
+## v6.7.2 — Pemulihan Konteks
+
+- Setelah reload atau impor otak, lanjutan sains, hitungan, dan temuan debug bisa disambung (berlaku 24 jam; pertanyaan tertunda 10 menit).
+- Hapus data menunggu hasil IndexedDB sebelum menyatakan selesai.
+
+## v6.7.1 — Fix Routing Ambigu
+
+- “ngerjain” dibedakan antara prank dan minta bantuan soal.
+- Sindiran ke Pandung, banter bambu, dan koreksi (“bukan itu”) punya aturan sendiri (`skills/guard.js`).
+- Bumbu absurd dikurangi dan dimatikan saat pertanyaan, koreksi, atau instruksi.
 
 ## v6.7.0 — Stabilization & Memory Rehydration
 

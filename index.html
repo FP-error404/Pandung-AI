@@ -87,11 +87,11 @@
 
   <script type="module">
     import { initPanels, runActions } from "./ui/panels.js";
-    import { initBrain, exportBrain, importBrain, brainSettled } from "./core/brain.js";
+    import { initBrain, exportBrain, brainSettled, wipeSettled } from "./core/brain.js";
     import { knowledgeReady, loadKnowledge } from "./core/knowledge.js";
     import { prosesAuto, restoreAutoTone } from "./core/auto.js";
     import { toneState } from "./core/tone.js";
-    import { getMicinLevel, getLangPack, getTransition, restoreContext } from "./core/engine.js";
+    import { getMicinLevel, getLangPack, getTransition, restoreContext, importOtak } from "./core/engine.js";
 
     const chatLog = document.querySelector("#chat-log");
     const chatForm = document.querySelector("#chat-form");
@@ -244,7 +244,7 @@
 
     const brainBadge = document.querySelector("#brain-badge");
     function brainAction({ type }) {
-      if (type === "wipe") brainSettled().then((ok) => { if (!ok) appendNotice("⚠️ Database otak belum terhapus. Tutup tab Pandung lain, lalu ulangi."); });
+      if (type === "wipe" || type === "brain-wipe") wipeSettled().then((ok) => appendNotice(ok ? "✅ Database otak selesai dihapus." : "⚠️ Database otak belum terhapus. Tutup tab Pandung lain, lalu ulangi."));
       if (type === "brain-export") {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([JSON.stringify(exportBrain(), null, 2)], { type: "application/json" }));
@@ -259,7 +259,7 @@
         picker.className = "brain-file";
         picker.addEventListener("change", async () => {
           let ok = false;
-          try { const file = picker.files[0]; ok = file.size < 200000 && importBrain(JSON.parse(await file.text())); } catch {}
+          try { const file = picker.files[0]; ok = file.size < 200000 && importOtak(JSON.parse(await file.text())); } catch {}
           if (ok) { restoreAutoTone(); showTone(); picker.remove(); }
           appendNotice(ok ? "🧠 Otak berhasil diimpor." : "⚠️ File itu bukan otak Pandung yang valid.");
         });
