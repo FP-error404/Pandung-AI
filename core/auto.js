@@ -19,7 +19,8 @@ export function prosesAuto(input) {
   if (crisis) { calm(); info.matchedRules.push("CRISIS_CALM"); }
   const key = () => (toneState.tone === "jawa" && toneState.register === "krama" ? "krama" : toneState.tone);
   const pack = PACKS[key()];
-  const math = !crisis && String(input).match(/\b(kpk|fpb)\b[^\d+\-*/]*(\d+)(?:\s*,\s*|[^\d+\-*/,.]+)(\d+)[^\d]*$/i);
+  // "kok KPK 12 dan 18 bisa 36?" itu pertanyaan soal jawaban tadi, bukan soal baru.
+  const math = !crisis && !/\b(kenapa|kok|knp|mengapa|yakin|bukan)/i.test(input) && String(input).match(/\b(kpk|fpb)\b[^\d+\-*/]*(\d+)(?:\s*,\s*|[^\d+\-*/,.]+)(\d+)[^\d]*$/i);
   const calc = math && calculateMath(`${math[1]} ${math[2]} dan ${math[3]}`);
   const res = proses(calc?.ok ? `${math[1]} ${math[2]} dan ${math[3]}` : input, pack.mode);
   if (calc?.ok) {

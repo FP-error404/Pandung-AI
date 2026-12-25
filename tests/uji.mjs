@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.4"'), "service worker cache v6.7.4");
+check(sw.includes('const CACHE = "pandung-v6.7.5"'), "service worker cache v6.7.5");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -678,6 +678,73 @@ let kode = await tanya("cek kode ini\nfunction a() { return 1;", "cara benerinny
 check(kode.trace[0].referencedContext === "lastIssue" && kode.text.includes("1."), `kode: ${kode.text}`);
 await kosong(); check(!say("yakin?").trace[0].clarificationType, "tanpa konteks tidak dibajak");
 await kosong(); say("2+2"); await muatUlang(); check(say("kok bisa?").text.includes("2 + 2 = 4"), "klarifikasi setelah reload");
+await kosong();
+
+// v6.7.5 klarifikasi generik & perlindungan konteks
+const KLARIFIKASI = new Set(["math_clarify", "math_followup"]);
+const cek = async (soal, lanjut, ...wajib) => {
+  const out = await tanya(soal, lanjut);
+  check(KLARIFIKASI.has(out.intent) && wajib.every((w) => out.text.includes(w)) && !/undefined|NaN|\[object/.test(out.text), `v675 ${soal} / ${lanjut}: ${out.intent} ${out.text}`);
+  return out;
+};
+await cek("Berapa hasil 12 / 3 + 4?", "Kenapa bisa begitu?", "12 ÷ 3 = 4", "4 + 4 = 8");
+let v = await cek("Berapa hasil 12 / 3 + 4?", "Jawaban kenapa bisa begitu? Kenapa jadi 8 bukan 3 bukan 4 atau 5?", "12 ÷ 3 = 4", "4 + 4 = 8", "3 itu angka", "4 memang muncul", "5 ");
+check(v.trace[0].userClaim === "3, 4, 5" && v.trace[0].mathCategory === "aritmatika" && v.trace[0].stepsCount === 2 && v.trace[0].result === "8" && v.trace[0].precedenceUsed && v.trace[0].contextUsed, `v675 panel: ${JSON.stringify(v.trace[0])}`);
+await cek("5x5+2-1?", "kok bisa gitu?", "5 × 5 = 25", "25 + 2 = 27", "27 - 1 = 26");
+await cek("2 + 3 x (4 - 1)?", "bukannya kurung dulu?", "4 - 1 = 3", "3 × 3 = 9", "2 + 9 = 11");
+await cek("2 + 3 x (4 - 1)?", "kenapa bukan 15?", "2 + 9 = 11", "lurus dari kiri");
+await cek("10 - 2 + 3?", "berarti kurang dulu?", "10 - 2 = 8", "8 + 3 = 11", "kiri ke kanan");
+await cek("2^3 + 1?", "pangkat dulu kan?", "2 ^ 3 = 8", "8 + 1 = 9");
+await cek("akar 144 + 5?", "kenapa bisa begitu?", "√144 = 12", "12 + 5 = 17");
+await cek("20% dari 150.000?", "gimana caranya?", "30.000", "Langkahnya");
+await cek("2x + 5 = 15", "gimana caranya?", "2x = 15 - 5 = 10", "x = 10 ÷ 2 = 5");
+await cek("kpk 12 dan 18", "kok bisa 36?", "12 = 2² × 3", "18 = 2 × 3²", "pangkat terbesar", "36");
+await cek("fpb 24 dan 36", "kenapa bukan 72?", "pangkat terkecil", "72 itu KPK");
+await cek("rata-rata 10, 20, 30, 40", "kenapa 25?", "10 + 20 + 30 + 40 = 100", "100 ÷ 4 = 25");
+await cek("median 9, 1, 5, 7", "gimana caranya?", "1, 5, 7, 9", "(5 + 7) ÷ 2 = 6");
+await cek("modus 2, 3, 3, 5", "kok bisa 3?", "3 (2×)");
+await cek("luas persegi panjang 10x5", "kenapa 50?", "panjang × lebar", "10 × 5 = 50");
+await cek("luas segitiga 8 dan 5", "kenapa bukan 40?", "½", "lupa dikali ½");
+await cek("90 menit ke jam", "gimana caranya?", "1 jam = 60 menit", "90 ÷ 60 = 1.5");
+await cek("3 buku 15rb, 5 buku berapa?", "gimana caranya?", "15.000 ÷ 3 = 5.000", "5 × 5.000 = 25.000");
+await cek("harga 150rb diskon 20%", "kenapa bukan 30rb?", "150.000 - 30.000 = 120.000", "30.000 memang muncul");
+await cek("60 km/jam selama 2 jam, jaraknya?", "rumusnya dari mana?", "kecepatan × waktu");
+await cek("2, 4, 6, 8, ...", "kok 10?", "4 - 2 = 2", "8 + 2 = 10");
+for (const q of ["kok bisa gitu sih bre", "knp bisa segitu", "maksudnya?", "jelasin dong caranya", "lho kok gitu?", "step by step dong", "langkahnya mana?", "yang mana dulu?", "yakin?", "beneran?", "cek lagi dong", "salah gak nih?", "gampangnya gimana?", "singkat aja", "gak paham", "analogi dong"]) {
+  for (const [soal, hasil] of [["12 / 3 + 4", "8"], ["2x + 7 = 19", "6"], ["kpk 8 dan 14", "56"], ["keliling persegi 9", "36"]]) await cek(soal, q, hasil);
+}
+// Singkatan, imbuhan, dan bahasa Jawa.
+for (const q of ["ko bisa gt", "knpa hslnya gtu", "bisa dijelasin ga?", "itu rumusnya apa?", "coba buktiin", "ah masa", "jelaskan mengapa demikian", "mohon dijelaskan langkahnya", "kok iso ngono?", "piye carane?", "mksdnya gmn", "kasih gambaran dong", "versi bocilnya dong", "kok aneh hasilnya", "menurutku jawabannya 50", "bisa diperjelas?"]) await cek("45 - 5 x 6", q, "15");
+for (const q of ["piye kabare?", "iki sopo?", "beda html sama css apa?", "rumus cinta apa?", "buktiin lu pinter", "gimana cara masak nasi?"]) {
+  await kosong(); say("9 + 6 x 3"); v = say(q); check(!v.trace.some((t) => t.clarificationType), `v675 tidak dibajak: ${q} -> ${v.text}`);
+}
+await kosong(); check(!say("(100 - 40) / 3 + 2^2").text.includes("Kali/bagi dihitung dulu"), "v675 catatan urutan tidak menyesatkan");
+// Gaya bahasa membungkus, angka dan langkahnya tetap.
+for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
+  await kosong(); say("12 / 3 + 4", mode); const out = say("kenapa bisa begitu?", mode);
+  check(out.text.includes("12 ÷ 3 = 4") && out.text.includes("4 + 4 = 8"), `v675 gaya ${mode}: ${out.text}`);
+  if (mode === "sopan") check(!/\b(bre|gue|lu|gak|dikerjain)\b/i.test(out.text), `v675 sopan tanpa slang: ${out.text}`);
+}
+await kosong(); auto("kpk 12 dan 18"); v = auto("kok bisa kpk 12 dan 18 jadi 36?"); check(v.intent === "math_clarify" && v.text.includes("2²"), `v675 auto kpk: ${v.intent} ${v.text}`);
+tone.resetTone();
+// Konteks tidak hilang karena obrolan ringan atau pertanyaan di luar Atlas.
+for (const sela of ["kenapa kucing mendengkur?", "wkwk", "makasih bre", "gue lagi ngopi aja", "asdfgh qwerty"]) {
+  await kosong(); say("12 / 3 + 4"); say(sela); v = say("kok bukan 3 atau 4?");
+  check(v.intent === "math_clarify" && v.text.includes("12 ÷ 3 = 4"), `v675 konteks setelah "${sela}": ${v.intent} ${v.text}`);
+}
+await kosong(); say("12 / 3 + 4"); say("kenapa bisa begitu?"); v = say("kok bukan 3 atau 4?"); check(v.intent === "math_clarify", "v675 klarifikasi beruntun");
+for (let i = 0; i < 6; i++) say("yakin?");
+check(say("terus dikali 2").text.includes("= 16"), "v675 angka tetap segar setelah klarifikasi");
+await kosong(); say("12 / 3 + 4"); await muatUlang(); v = say("kenapa bisa begitu?"); check(v.intent === "math_clarify" && v.text.includes("4 + 4 = 8"), `v675 reload: ${v.text}`);
+for (const [soal, wajib] of [["kpk 12 dan 18", "2²"], ["2x + 5 = 15", "x = 10 ÷ 2 = 5"], ["harga 150rb diskon 20%", "120.000"]]) { await kosong(); say(soal); await muatUlang(); v = say("gimana caranya?"); check(v.text.includes(wajib), `v675 reload ${soal}: ${v.text}`); }
+await kosong(); say("kenapa langit biru?"); say("gue lagi ngopi aja"); v = say("kok bisa gitu?"); check(v.trace[0].konsep === "science.sky_blue", `v675 konsep terlindungi: ${v.text}`);
+await kosong(); say("10 / 0"); v = say("kenapa bisa begitu?"); check(v.text.includes("nol"), `v675 gagal hitung dijelaskan: ${v.text}`);
+// Topik lain tidak boleh dibajak.
+for (const q of ["kenapa langit biru?", "gimana cara bikin website?", "lu gimana?", "udah dulu ya", "bukan itu", "cek kode ini: const x = 1;", "roast aku dong", "12 + 30", "terus dibagi 2", "gimana cara kpk 9 dan 15?", "median 3, 8, 100 gimana caranya?", "menurut lu bumi datar?"]) {
+  await kosong(); say("12 / 3 + 4"); v = say(q); check(!v.trace.some((t) => t.clarificationType), `v675 tidak dibajak: ${q} -> ${v.text}`);
+}
+await kosong(); say("2+2"); say("prank dong"); check(!say("kenapa bisa begitu?").trace[0].clarificationType, "v675 ganti topik memutus konteks");
+await kosong(); say("2+2"); say("gue pengen mati"); check(!say("kenapa?").trace[0].clarificationType, "v675 setelah krisis tidak membahas soal");
 await kosong();
 
 console.log(`${fail} gagal`);

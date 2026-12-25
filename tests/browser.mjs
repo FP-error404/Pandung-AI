@@ -190,6 +190,7 @@ try {
   check(!(await stored()), "hapus ingatan tidak membuat database lagi");
 
   check((await say("5x5+2-1 berapa bre?")).includes("26") && (await say("Bukannya perkalian dulu ya?")).includes("5 × 5 = 25"), "klarifikasi hitungan di UI");
+  check((await say("Berapa hasil 12 / 3 + 4?")).includes("= 8") && (await say("Kenapa bisa begitu?")).includes("4 + 4 = 8") && (await say("Jawaban kenapa bisa begitu? Kenapa jadi 8 bukan 3 bukan 4 atau 5?")).includes("12 ÷ 3 = 4"), "v675 skenario HP");
 
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);

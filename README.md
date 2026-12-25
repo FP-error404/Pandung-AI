@@ -202,10 +202,18 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.7.5 — Klarifikasi Generik & Perlindungan Konteks
+
+- Pertanyaan lanjutan dikenali dari kosakatanya (bukan daftar kalimat): kenapa, kok bukan X, X dulu?, dari mana X, yakin?, gampangnya, analogi.
+- `core/trace.js` menyusun langkah dari data solver (aritmatika, aljabar, KPK/FPB, statistik, geometri, konversi, persen, cerita, deret); `core/reasons.js` menjelaskan angka lain, cek balik, dan analogi.
+- Konteks bertahan melewati sampai 5 giliran obrolan ringan atau jawaban di luar Atlas; ganti topik (prank, opini, belajar, kode) memutusnya.
+- "🧠 Kok bisa?" menampilkan kategori soal, urutan aturan, jumlah langkah, hasil, dan klaim pengguna.
+- Perbaikan: "jaraknya/kecepatannya" di soal cerita, dan tampilan hasil aljabar serta persen.
+
 ## v6.7.4 — Klarifikasi & Follow-up
 
 - `core/clarify.js`: lanjutan hitungan, sains, dan kode dijawab dari konteks terakhir, bukan template topik.
-- Berlaku selama 3 giliran topik; "🧠 Kok bisa?" menampilkan jenis klarifikasi dan operator pertama.
+- Berlaku selama 3 giliran topik (diperluas di v6.7.5); "🧠 Kok bisa?" menampilkan jenis klarifikasi dan operator pertama.
 
 ## v6.7.3 — Hapus Data
 

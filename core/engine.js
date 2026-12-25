@@ -26,7 +26,7 @@ import { splitTasks, RUNNABLE, MAX_TASKS, COMMANDS, AND } from "./planner.js";
 import { detectTool, runTool, runItem } from "../tools/pocket.js";
 import { composeAnswer, findAtlas, resetAtlas, atlasSize, nearMiss, FACTS, findTopic } from "../skills/knowledge.js";
 import { SUBJECTS } from "../academy/academy.js";
-import { resolveIntent } from "./intent.js";
+import { resolveIntent, detectClarify, EXPLAIN } from "./intent.js";
 import { detectCasual, casualReply, resetCasual, mirrorReply, unknownReply, keywordOf } from "../skills/casual.js";
 import { knowledgeReady } from "./knowledge.js";
 import { saveBrain, recordTurn, forgetTurns, describeBrain, wipeBrain } from "./brain.js";
@@ -47,7 +47,8 @@ import { snapshotAtlas, restoreAtlas } from "../skills/knowledge.js";
 import { saveContext, loadContext, importBrain, wipePending, wipeSettled } from "./brain.js";
 import { getVoice } from "./voice.js";
 
-import { clarify, traceMath } from "./clarify.js";
+import { clarify } from "./clarify.js";
+import { buildLastMath, pretty } from "./trace.js";
 import { toneState } from "./tone.js";
 
 const LANGUAGES = Object.freeze({
@@ -142,6 +143,7 @@ export function resetConversationState() {
   state.micin = 0;
   state.topikTerakhir = null;
   state.lastMath = null;
+  state.mathError = null;
   state.lastPick = Object.create(null);
   resetContext();
 }
@@ -233,6 +235,14 @@ function fillSlot({ kind, action, value }, input, pack, voice) {
   // Jangan buka panel di tengah obrolan; daftarnya sudah tampil di chat.
   const { action: ignored, ...result } = runTool(command);
   return { intent: "tool", skill: "runTool", result };
+}
+
+// Baris hasil yang enak dibaca: aljabar tidak jadi "= … =", persen tidak tampil sebagai (20/100)*.
+function mathLine(c) {
+  if (c.meta?.type === "aljabar") return `${c.expression} → ${c.meta.v} = ${c.result}`;
+  if (!c.meta?.percents?.length) return `${c.expression} = ${c.formattedResult}`;
+  const big = (s) => s.replace(/(?<![\d.,])\d{4,}(?![\d.])/g, (n) => Number(n).toLocaleString("id-ID"));
+  return `${big(pretty(c.expression.replace(/\((\d+(?:\.\d+)?)\/100\)\*/g, "$1% × ")))} = ${big(c.formattedResult)}`;
 }
 
 function answer(intent, input, pack, voice, mode) {
@@ -330,9 +340,10 @@ function answer(intent, input, pack, voice, mode) {
     }
     case "math": {
       const c = calculateMath(input);
-      state.lastMath = c.ok ? { ...c, ...traceMath(c), rawExpression: input.slice(0, 120), timestamp: Date.now() } : null;
+      state.lastMath = c.ok ? buildLastMath(c, input) : null;
+      state.mathError = c.ok ? null : c.error;
       if (!c.ok) return { text: `${pack.math.error}\n${c.error}`, entities: undefined };
-      const core = `${c.expression} = ${c.formattedResult}`;
+      const core = mathLine(c);
       observe(`math:${core.replace(/\s/g, "")}`);
       let text = styleMath({ core, expression: c.expression, result: c.formattedResult }, { mode, label: pack.math.result, input, followsMath: memory.turns.at(-1)?.intent === "math" });
       if (asksSteps(input)) text += `\nLangkahnya:\n${c.steps.join("\n")}`;
@@ -376,7 +387,7 @@ function answer(intent, input, pack, voice, mode) {
 
 const SKILLS = {
   math_help_request: "mintaSoal", self_banter: "guardReply", correction: "correctionReply",
-  opinion_followup: "opinionReply",
+  opinion_followup: "opinionReply", math_clarify: "Clarification Engine", math_followup: "Clarification Engine",
   mission: "createMission", missionctl: "decideMission",
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
@@ -384,7 +395,7 @@ const SKILLS = {
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const PENDING = "Sedang menghapus data…";
@@ -441,7 +452,9 @@ function restoreSession() {
   restoreEntities(saved.entities);
   restoreAtlas(saved.atlas);
   restoreDialog(saved.pending, saved.at);
-  state.lastMath = saved.math && { ...saved.math, ...traceMath(saved.math) };
+  // Trace disusun ulang dari soal aslinya, jadi penjelasannya sama persis dengan sebelum reload.
+  const again = saved.math?.rawExpression ? calculateMath(saved.math.rawExpression) : null;
+  state.lastMath = saved.math && { ...buildLastMath(again?.ok ? again : { ok: true, ...saved.math }, saved.math.rawExpression), timestamp: saved.math.timestamp };
 }
 
 // Impor langsung dipakai, tanpa reload.
@@ -496,14 +509,53 @@ function updateLedger(input, intent, rule, result) {
   if (["math", "coding", "knowledge", "prank", "learn"].includes(intent) || rule === "casual:sambung" || intent === "fallback") resetLedger();
 }
 
+// Konteks aktif: hitungan, konsep, atau temuan kode terakhir. Obrolan ringan dan jawaban
+// "nggak tahu" tidak menghapusnya; ganti topik sungguhan (prank, opini, belajar, dst.) menghapus.
+const SOFT = new Set(["fallback", "unknown", "casual", "chatty", "smalltalk", "greeting", "thanks", "banter", "roasting", "identity", "self_banter", "correction", "tool", "item", "context", "vault", "recall", "brain", "slot"]);
+const MATH_TURNS = new Set(["math", "explain", "math_clarify", "math_followup"]);
+const SOFT_LIMIT = 5;
+function findAnchor() {
+  let skipped = 0;
+  for (const turn of [...memory.turns].reverse()) {
+    if (turn.intent === "followup") continue;
+    // Pesan krisis memutus konteks: jangan lanjut membahas soal.
+    if (turn.private && turn.intent === "smalltalk") return null;
+    if (turn.findings.length) return { kind: "coding", turn };
+    if (MATH_TURNS.has(turn.intent)) return { kind: "math", turn };
+    if (turn.intent === "knowledge") return { kind: "knowledge", turn };
+    if (!SOFT.has(turn.intent) || ++skipped > SOFT_LIMIT) return null;
+  }
+  return null;
+}
+
+function readClarification(input) {
+  const anchor = findAnchor();
+  if (!anchor) return null;
+  const math = anchor.kind === "math" && Date.now() - (state.lastMath?.timestamp ?? 0) < 864e5 ? state.lastMath : null;
+  const context = { kind: anchor.kind, result: math?.result };
+  if (math) {
+    const source = `${math.rawExpression} ${math.expression} ${math.orderedSteps.map((s) => s.description).join(" ")}`;
+    const numbers = [...(source.replace(/(\d)\.(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number), ...math.numbersInExpression, Number(math.result)];
+    Object.assign(context, { category: math.kategoriSoal, source, numbers });
+  }
+  const ask = detectClarify(input, context);
+  return ask && { ask, anchor, math, error: anchor.kind === "math" ? state.mathError : null };
+}
+
 function runTask(original, pack, mode) {
   const before = dialogState();
   // Koreksi saat ada misi menunggu = batalkan misinya.
   const cancelled = guardRule(original.toLowerCase()) === "KOREKSI" && pendingMission() ? decideMission(false) : null;
   const tone = mode === "jawa" ? "jawa" : mode === "sopan" ? (toneState.tone === "formal" ? "formal" : "sopan") : "santai";
-  const follow = classify(original, pack)[1] === "CRISIS" ? null : clarify(original, state.lastMath, tone);
+  const found = classify(original, pack)[1] === "CRISIS" ? null : readClarification(original);
+  const follow = found && clarify(found.ask, found.anchor, found, tone);
   if (follow) {
+    // "jelaskan cara ngerjainnya" tetap tercatat sebagai penjelasan.
+    if (follow.intent.startsWith("math_") && EXPLAIN.test(original)) follow.intent = "explain";
+    observe(original.toLowerCase().replace(/\W+/g, " "));
     remember(original, follow.intent);
+    // Angka terakhir tetap segar supaya "terus dikali 2" masih nyambung setelah bertanya.
+    if (found.math) track("angka", found.math.result);
     const note = cancelled ? "Misi yang nunggu konfirmasi gue batalin. " : "";
     return { intent: follow.intent, text: note + follow.text, clarified: true, trace: { ...makeTrace(original, original, follow.intent, "CLARIFY", "Clarification Engine", mode, true, before), ...follow.info } };
   }
@@ -560,14 +612,14 @@ function splitAnd(part, pack) {
 
 function planTasks(input, pack) {
   const rule = classify(input, pack)[1];
-  if (rule === "CRISIS" || rule === "MISSIONS") return [input];
+  if (rule === "CRISIS" || rule === "MISSIONS" || readClarification(input)) return [input];
   const parts = hasCodePayload(input) ? splitTasks(input) : splitTasks(input).flatMap((p) => splitAnd(p, pack));
   if (parts.length < 2) return [input];
   // "hitung 2+2 terus dikali 3": sambungan hitungan dihitung sebagai tugas kalau angkanya memang akan ada.
   const intents = [];
   for (const part of parts) {
     const chained = isMathContinuation(part) && (recall("angka", 3) !== null || intents.includes("math"));
-    intents.push(chained ? "math" : classify(part, pack)[0]);
+    intents.push(chained ? "math" : readClarification(part) ? "explain" : classify(part, pack)[0]);
   }
   if (hasCodePayload(input)) {
     // Kode hanya boleh di bagian pertama; sisanya harus perintah yang dikenal.

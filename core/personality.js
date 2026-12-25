@@ -48,7 +48,7 @@ const LEARNING = /\b(\w*ajar\w*|cara\w*|langkah\w*|kpk|fpb|soal|jelas\w*|kenapa)
 export function styleMath({ core, expression, result }, { mode, label, input, followsMath }) {
   if (!serious && streak >= 3) return `${pick(TEASE[mode], "tease").replace("{r}", result)}\n${core}`;
   if (streak === 2) return `${pick(AGAIN[mode], "again")} ${core}`;
-  const mixed = /[*/]/.test(expression) && /\d\s*[+-]/.test(expression);
+  const mixed = /[*/]/.test(expression) && /\d\s*[+-]/.test(expression) && !/[()^√!]/.test(expression);
   const note = mixed ? "Kali/bagi dihitung dulu, baru tambah/kurang." : "Mau langkahnya? Tanya \"cara ngerjainnya?\".";
   const styles = [core, `${label} ${core}`, `${core}\n💡 ${note}`, followsMath ? `Lanjut hitungan berikutnya: ${core}` : `Soalnya masuk: ${core}`];
   const styled = styles[Number(pick(["0", "1", "2", "3"], "math-style"))];

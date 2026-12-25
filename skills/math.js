@@ -7,8 +7,9 @@ const round = (x) => {
 };
 const rupiah = (x) => `Rp${round(x).toLocaleString("id-ID")}`;
 const numbers = (text) => (text.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-const out = (expression, result, steps = [], formattedResult = String(result), unit = "-") =>
-  ({ expression, result, steps: steps.length ? steps : [`${expression} = ${formattedResult}`], formattedResult, unit });
+// `meta` = angka mentah soalnya, dipakai core/trace.js untuk menjelaskan ulang langkahnya.
+const out = (expression, result, steps = [], formattedResult = String(result), unit = "-", meta = null) =>
+  ({ expression, result, steps: steps.length ? steps : [`${expression} = ${formattedResult}`], formattedResult, unit, meta });
 
 export const UNITS = { km: ["panjang", 1000], m: ["panjang", 1], meter: ["panjang", 1], cm: ["panjang", 0.01], mm: ["panjang", 0.001],
   ton: ["berat", 1e6], kg: ["berat", 1000], ons: ["berat", 100], g: ["berat", 1], gram: ["berat", 1], mg: ["berat", 0.001],
@@ -61,13 +62,18 @@ function evaluate(expression, variable) {
   let i = 0, depth = 0;
   for (const t of tokens) if ((depth += t === "(" ? 1 : t === ")" ? -1 : 0) < 0) break;
   if (depth) throw new Error("Kurung tidak seimbang.");
-  const steps = [];
-  const log = (text, value) => { steps.push(`${text} = ${round(value)}`); return value; };
+  const steps = [], detail = [];
+  let nested = 0;
+  const log = (text, value, op) => {
+    steps.push(`${text} = ${round(value)}`);
+    detail.push({ text, value: round(value), op, inParen: nested > 0 });
+    return value;
+  };
   const sum = () => {
     let v = term();
     while (tokens[i] === "+" || tokens[i] === "-") {
       const op = tokens[i++], r = term();
-      v = log(`${round(v)} ${op} ${round(r)}`, op === "+" ? v + r : v - r);
+      v = log(`${round(v)} ${op} ${round(r)}`, op === "+" ? v + r : v - r, op);
     }
     return v;
   };
@@ -76,7 +82,7 @@ function evaluate(expression, variable) {
     while (tokens[i] === "*" || tokens[i] === "/") {
       const op = tokens[i++], r = unary();
       if (op === "/" && r === 0) throw new Error("Tidak bisa membagi dengan nol.");
-      v = log(`${round(v)} ${op} ${round(r)}`, op === "*" ? v * r : v / r);
+      v = log(`${round(v)} ${op} ${round(r)}`, op === "*" ? v * r : v / r, op);
     }
     return v;
   };
@@ -87,7 +93,7 @@ function evaluate(expression, variable) {
       i++;
       const v = unary();
       if (v < 0) throw new Error("Akar bilangan negatif tidak ada di bilangan real.");
-      return log(`√${round(v)}`, Math.sqrt(v));
+      return log(`√${round(v)}`, Math.sqrt(v), "√");
     }
     let v = primary();
     while (tokens[i] === "!") {
@@ -95,23 +101,23 @@ function evaluate(expression, variable) {
       if (!Number.isInteger(v) || v < 0 || v > 170) throw new Error("Faktorial hanya untuk bilangan bulat 0–170.");
       let f = 1;
       for (let k = 2; k <= v; k++) f *= k;
-      v = log(`${v}!`, f);
+      v = log(`${v}!`, f, "!");
     }
     if (tokens[i] !== "^") return v;
     i++;
     const p = unary();
-    return log(`${round(v)} ^ ${round(p)}`, v ** p);
+    return log(`${round(v)} ^ ${round(p)}`, v ** p, "^");
   };
   const primary = () => {
     const t = tokens[i++];
-    if (t === "(") { const v = sum(); i++; return v; }
+    if (t === "(") { nested++; const v = sum(); nested--; i++; return v; }
     if (/^[xyn]$/.test(t) && variable !== undefined) return variable;
     if (!/^\d/.test(t ?? "")) throw new Error("Ekspresi belum lengkap.");
     return Number(t);
   };
   const value = sum();
   if (i < tokens.length) throw new Error(`Token "${tokens[i]}" tidak terduga.`);
-  return { value: round(value), steps };
+  return { value: round(value), steps, detail };
 }
 
 function statistics(s) {
@@ -121,24 +127,26 @@ function statistics(s) {
   const list = (body.match(/(?<!\d)-?\d+(?:\.\d+)?|\d+(?:\.\d+)?/g) || []).map(Number);
   const sorted = [...list].sort((a, b) => a - b), n = list.length, name = m[1];
   const label = `${name} dari ${list.join(", ")}`;
+  const meta = (type) => ({ type, name, list, sorted });
   if (/^(rata|mean)/.test(name)) {
     const total = list.reduce((a, b) => a + b, 0), v = round(total / n);
-    return out(label, v, [`Jumlah = ${round(total)}`, `Banyak data = ${n}`, `${round(total)} / ${n} = ${v}`]);
+    return out(label, v, [`Jumlah = ${round(total)}`, `Banyak data = ${n}`, `${round(total)} / ${n} = ${v}`], String(v), "-", meta("mean"));
   }
   if (name === "median") {
     const v = round((sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2);
-    return out(label, v, [`Urutkan: ${sorted.join(", ")}`, `Nilai tengah = ${v}`]);
+    return out(label, v, [`Urutkan: ${sorted.join(", ")}`, `Nilai tengah = ${v}`], String(v), "-", meta("median"));
   }
   if (name === "modus") {
     const count = new Map();
     for (const x of sorted) count.set(x, (count.get(x) ?? 0) + 1);
     const top = Math.max(...count.values());
     const modes = [...count].filter(([, c]) => c === top).map(([x]) => x);
-    if (top === 1) return out(label, null, ["Semua nilai muncul sekali."], "tidak ada modus");
-    return out(label, modes[0], [`Paling sering muncul (${top}x): ${modes.join(", ")}`], modes.join(", "));
+    if (top === 1) return out(label, null, ["Semua nilai muncul sekali."], "tidak ada modus", "-", meta("modus"));
+    return out(label, modes[0], [`Paling sering muncul (${top}x): ${modes.join(", ")}`], modes.join(", "), "-", meta("modus"));
   }
-  const v = /min|kecil|rendah/.test(name) ? sorted[0] : sorted[n - 1];
-  return out(label, v, [`Urutkan: ${sorted.join(", ")}`, `Hasil = ${v}`]);
+  const low = /min|kecil|rendah/.test(name);
+  const v = low ? sorted[0] : sorted[n - 1];
+  return out(label, v, [`Urutkan: ${sorted.join(", ")}`, `Hasil = ${v}`], String(v), "-", meta(low ? "min" : "max"));
 }
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
@@ -157,12 +165,12 @@ function theory(s) {
     if (list.length < 2) throw new Error(`${m[1].toUpperCase()} butuh minimal dua angka, contoh: ${m[1]} 12 dan 18.`);
     const v = round(list.reduce((a, b) => (m[1] === "fpb" ? gcd(a, b) : (a / gcd(a, b)) * b)));
     const rule = m[1] === "kpk" ? "semua faktor prima dengan pangkat terbesar" : "faktor prima yang sama dengan pangkat terkecil";
-    return out(`${m[1].toUpperCase()} ${list.join(" dan ")}`, v, [...list.map((x) => `${x} = ${primes(x).join(" × ") || x}`), `${m[1].toUpperCase()}: ambil ${rule} → ${v}`]);
+    return out(`${m[1].toUpperCase()} ${list.join(" dan ")}`, v, [...list.map((x) => `${x} = ${primes(x).join(" × ") || x}`), `${m[1].toUpperCase()}: ambil ${rule} → ${v}`], String(v), "-", { type: m[1], list, factors: list.map(primes) });
   }
   let n = list[0];
   if (n < 2) throw new Error("Faktorisasi prima mulai dari 2.");
   const factors = primes(n);
-  return out(`faktorisasi ${list[0]}`, null, [], factors.join(" × "));
+  return out(`faktorisasi ${list[0]}`, null, [], factors.join(" × "), "-", { type: "faktor", list: [list[0]], factors: [factors] });
 }
 
 function geometry(s) {
@@ -171,7 +179,7 @@ function geometry(s) {
   const [, what, shape, tail] = m, list = numbers(decimal(tail));
   const named = (key) => decimal(tail).match(re(`${key}\\D{0,6}?N`))?.[1];
   const need = (count) => { if (list.length !== count) throw new Error(`${what} ${shape} butuh ${count} angka. Tulis ukurannya lebih jelas.`); return list; };
-  const done = (formula, v) => out(`${what} ${shape}`, round(v), [`${formula} = ${round(v)}`]);
+  const done = (formula, v, dims = list) => out(`${what} ${shape}`, round(v), [`${formula} = ${round(v)}`], String(round(v)), "-", { type: "geometri", what, shape, dims, formula });
   const key = `${what} ${shape}`;
   if (key === "luas persegi" || key === "keliling persegi" || key === "volume kubus") {
     const [a] = need(1);
@@ -186,12 +194,12 @@ function geometry(s) {
   if (key === "volume balok") { const [p, l, t] = need(3); return done(`${p} × ${l} × ${t}`, p * l * t); }
   if (shape === "lingkaran" && what !== "volume") {
     const [x] = need(1), r = /diameter/.test(tail) ? x / 2 : x;
-    return what === "luas" ? done(`π × ${r}²`, Math.PI * r * r) : done(`2 × π × ${r}`, 2 * Math.PI * r);
+    return what === "luas" ? done(`π × ${r}²`, Math.PI * r * r, [r]) : done(`2 × π × ${r}`, 2 * Math.PI * r, [r]);
   }
   if (key === "volume tabung") {
     const [a, b] = need(2), d = named("diameter");
     const r = d ? d / 2 : Number(named("jari(?:-jari)?") ?? a), t = Number(named("tinggi") ?? b);
-    return done(`π × ${r}² × ${t}`, Math.PI * r * r * t);
+    return done(`π × ${r}² × ${t}`, Math.PI * r * r * t, [r, t]);
   }
   throw new Error(`Rumus ${key} belum ada.`);
 }
@@ -208,7 +216,7 @@ function equation(s) {
   if (Math.abs(f(10) - (10 * a + b)) > 1e-6) throw new Error("Baru bisa persamaan linear satu variabel.");
   if (Math.abs(a) < 1e-12) throw new Error("Persamaan ini tidak punya satu jawaban.");
   const x = round(-b / a) || 0;
-  return out(text, x, [`Kumpulkan ke satu sisi: ${round(a)}${v} + (${round(b)}) = 0`, `${round(a)}${v} = ${round(-b)}`, `${v} = ${round(-b)} / ${round(a)} = ${x}`], `${x} (nilai ${v})`);
+  return out(text, x, [`Kumpulkan ke satu sisi: ${round(a)}${v} + (${round(b)}) = 0`, `${round(a)}${v} = ${round(-b)}`, `${v} = ${round(-b)} / ${round(a)} = ${x}`], `${x} (nilai ${v})`, "-", { type: "aljabar", v, sides: [left, right] });
 }
 
 function sequence(s) {
@@ -216,8 +224,8 @@ function sequence(s) {
   if (!m || !(m[1] || m[3])) return null;
   const a = m[2].split(/[,;]/).map(Number), last = a.at(-1);
   const d = a[1] - a[0], q = a[1] / a[0];
-  if (a.every((x, i) => !i || Math.abs(x - a[i - 1] - d) < 1e-9)) return out(`deret ${a.join(", ")}`, round(last + d), [`Aritmetika, beda ${round(d)}`, `${last} + (${round(d)}) = ${round(last + d)}`]);
-  if (a[0] && a.every((x, i) => !i || Math.abs(x - a[i - 1] * q) < 1e-9)) return out(`deret ${a.join(", ")}`, round(last * q), [`Geometri, rasio ${round(q)}`, `${last} × ${round(q)} = ${round(last * q)}`]);
+  if (a.every((x, i) => !i || Math.abs(x - a[i - 1] - d) < 1e-9)) return out(`deret ${a.join(", ")}`, round(last + d), [`Aritmetika, beda ${round(d)}`, `${last} + (${round(d)}) = ${round(last + d)}`], String(round(last + d)), "-", { type: "deret", list: a, kind: "beda", step: round(d) });
+  if (a[0] && a.every((x, i) => !i || Math.abs(x - a[i - 1] * q) < 1e-9)) return out(`deret ${a.join(", ")}`, round(last * q), [`Geometri, rasio ${round(q)}`, `${last} × ${round(q)} = ${round(last * q)}`], String(round(last * q)), "-", { type: "deret", list: a, kind: "rasio", step: round(q) });
   throw new Error("Polanya bukan aritmetika atau geometri, gue belum bisa nebak.");
 }
 
@@ -227,7 +235,7 @@ function conversion(s) {
   const [, n, from, to] = m, [kind, a] = UNITS[from], [other, b] = UNITS[to];
   if (kind !== other) throw new Error(`${from} (${kind}) nggak bisa diubah ke ${to} (${other}).`);
   const v = round(n * a / b);
-  return out(`${n} ${from}`, v, [`${n} ${from} × ${round(a / b)} = ${v} ${to}`], `${v} ${to}`, to);
+  return out(`${n} ${from}`, v, [`${n} ${from} × ${round(a / b)} = ${v} ${to}`], `${v} ${to}`, to, { type: "konversi", n: Number(n), from, to, factor: a / b });
 }
 
 function story(raw) {
@@ -239,35 +247,35 @@ function story(raw) {
     if (price) {
       if (pct[1] > 100) throw new Error("Diskon tidak bisa lebih dari 100%.");
       const off = price * pct[1] / 100;
-      return out(`${rupiah(+price)} diskon ${pct[1]}%`, round(price - off), [`Potongan = ${pct[1]}% × ${rupiah(+price)} = ${rupiah(off)}`, `Bayar = ${rupiah(+price)} - ${rupiah(off)} = ${rupiah(price - off)}`], `${rupiah(price - off)} (hemat ${rupiah(off)})`);
+      return out(`${rupiah(+price)} diskon ${pct[1]}%`, round(price - off), [`Potongan = ${pct[1]}% × ${rupiah(+price)} = ${rupiah(off)}`, `Bayar = ${rupiah(+price)} - ${rupiah(off)} = ${rupiah(price - off)}`], `${rupiah(price - off)} (hemat ${rupiah(off)})`, "-", { type: "diskon", price: +price, pct: +pct[1] });
     }
   }
   if ((m = s.match(re("(?:modal|harga beli|beli)\\D{0,15}?N.*?jual\\D{0,15}?N")))) {
     const buy = +m[1], sell = +m[2], diff = sell - buy;
     if (!buy) throw new Error("Modal nol, persentasenya tidak bisa dihitung.");
     const word = diff > 0 ? "Untung" : diff < 0 ? "Rugi" : "Impas", p = round(Math.abs(diff) / buy * 100);
-    return out(`modal ${rupiah(buy)}, jual ${rupiah(sell)}`, round(Math.abs(diff)), [`Selisih = ${rupiah(sell)} - ${rupiah(buy)} = ${rupiah(diff)}`, `Persen = selisih / modal × 100 = ${p}%`], `${word} ${rupiah(Math.abs(diff))} (${p}%)`);
+    return out(`modal ${rupiah(buy)}, jual ${rupiah(sell)}`, round(Math.abs(diff)), [`Selisih = ${rupiah(sell)} - ${rupiah(buy)} = ${rupiah(diff)}`, `Persen = selisih / modal × 100 = ${p}%`], `${word} ${rupiah(Math.abs(diff))} (${p}%)`, "-", { type: "untung", buy, sell });
   }
-  if (/\b(jarak|kecepatan|tempuh|waktu|berapa lama|melaju)\b/.test(s) && /\d/.test(s)) {
+  if (/\b(?:(?:jarak|kecepatan|waktu)(?:nya)?|tempuh|berapa lama|melaju)\b/.test(s) && /\d/.test(s)) {
     const speed = s.match(re("N\\s*km\\s*(?:/|per)\\s*jam"));
     const rest = speed ? s.replace(speed[0], " ") : s;
     const dist = rest.match(re("N\\s*km\\b"))?.[1];
     const hours = [...rest.matchAll(/(\d+(?:\.\d+)?)\s*(jam|menit)\b/g)].reduce((t, [, n, u]) => t + (u === "jam" ? +n : n / 60), 0);
     const v = speed && +speed[1];
-    if (v && hours && !dist) return out(`jarak = ${v} km/jam × ${round(hours)} jam`, round(v * hours), [], `${round(v * hours)} km`, "km");
-    if (dist && hours && !speed) return out(`kecepatan = ${dist} km / ${round(hours)} jam`, round(dist / hours), [], `${round(dist / hours)} km/jam`);
-    if (dist && v && !hours) return out(`waktu = ${dist} km / ${v} km/jam`, round(dist / v), [], `${round(dist / v)} jam`, "jam");
+    if (v && hours && !dist) return out(`jarak = ${v} km/jam × ${round(hours)} jam`, round(v * hours), [], `${round(v * hours)} km`, "km", { type: "gerak", ask: "jarak", v, t: round(hours) });
+    if (dist && hours && !speed) return out(`kecepatan = ${dist} km / ${round(hours)} jam`, round(dist / hours), [], `${round(dist / hours)} km/jam`, "-", { type: "gerak", ask: "kecepatan", d: +dist, t: round(hours) });
+    if (dist && v && !hours) return out(`waktu = ${dist} km / ${v} km/jam`, round(dist / v), [], `${round(dist / v)} jam`, "jam", { type: "gerak", ask: "waktu", d: +dist, v });
   }
   if ((m = s.match(re("N\\D*?bagi(?: rata)?\\s+(?:(?:ke|untuk|buat|sama)\\s+)?N\\s*(orang|anak|teman)")))) {
     if (!+m[2]) throw new Error("Tidak bisa membagi dengan nol.");
     const v = round(m[1] / m[2]);
-    return out(`${m[1]} dibagi ${m[2]} ${m[3]}`, v, [], `${v.toLocaleString("id-ID")} per ${m[3]}`);
+    return out(`${m[1]} dibagi ${m[2]} ${m[3]}`, v, [], `${v.toLocaleString("id-ID")} per ${m[3]}`, "-", { type: "bagirata", total: +m[1], people: +m[2], who: m[3] });
   }
   if (/\bberapa\b/.test(s) && (m = s.match(re("N\\s+([a-z]{2,})\\s+(?:(?:harganya|seharga|=)\\s*)?N\\D*?N\\s+\\2\\b")))) {
     const [, a, item, total, b] = m;
     if (!+a) throw new Error("Jumlah awal tidak boleh nol.");
     const each = total / a, v = round(each * b), show = +total >= 100 ? rupiah : round;
-    return out(`${b} ${item}`, v, [`1 ${item} = ${total} / ${a} = ${round(each)}`, `${b} ${item} = ${b} × ${round(each)} = ${v}`], String(show(v)));
+    return out(`${b} ${item}`, v, [`1 ${item} = ${total} / ${a} = ${round(each)}`, `${b} ${item} = ${b} × ${round(each)} = ${v}`], String(show(v)), "-", { type: "satuan", a: +a, b: +b, item, total: +total, money: +total >= 100 });
   }
   if (/\b(diskon|bagi rata|harga beli|modal|kecepatan)\b.*\d|\d.*\b(diskon|bagi rata)\b/.test(s)) {
     throw new Error("Soalnya belum kebaca. Tulis angkanya lebih jelas, contoh: \"harga 150rb diskon 20%\" atau \"60 km/jam selama 2 jam, jaraknya?\".");
@@ -289,8 +297,9 @@ function arithmetic(s) {
     .replace(/[\s,.?=]+$/, "").replace(/\s+/g, " ").trim();
   if (/[+\-*/^]/.test(e)) e = e.replace(/(?<=\d\s*)!+$/, "");
   if (!/\d/.test(e) || !/[+\-*/^√!()]/.test(e) || /[^\d\s.+\-*/^√!()]/.test(e)) return null;
-  const { value, steps } = evaluate(e);
-  return out(e, value, steps);
+  const { value, steps, detail } = evaluate(e);
+  const percents = [...decimal(s).matchAll(/(\d+(?:\.\d+)?)\s*(?:%|persen)/g)].map((m) => Number(m[1]));
+  return out(e, value, steps, String(value), "-", { type: "aritmatika", detail, percents });
 }
 
 const SOLVERS = [statistics, theory, geometry, sequence, conversion, story, equation, arithmetic];
