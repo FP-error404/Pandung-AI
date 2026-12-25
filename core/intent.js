@@ -1,5 +1,5 @@
 // Menentukan maksud pesan sebelum memilih skill.
-import { isMathRequest } from "../skills/math.js";
+import { isMathRequest, asksSteps } from "../skills/math.js";
 import { hasCodePayload } from "../skills/coding.js";
 import { detectBanter } from "../skills/banter.js";
 import { detectSmalltalk } from "../skills/smalltalk.js";
@@ -45,6 +45,8 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (CONTEXT.test(text)) return ["context", "CONTEXT"];
   if (/^(batal(in)?|jalankan|gas) misi\b/i.test(text) || (/^(gas|jalankan)[\s!.]*$/i.test(text) && pendingMission())) return ["missionctl", "konfirmasi misi"];
   if (!payload && WORKSHOP.test(text) && !PRANK.test(text)) return ["workshop", "WORKSHOP"];
+  // Soal baru di pesan yang sama menang atas "jelasin hitungan sebelumnya".
+  if (!payload && asksSteps(text) && isMathRequest(text)) return ["math", "soal baru + langkah"];
   if (EXPLAIN.test(text)) return ["explain", "EXPLAIN"];
   if (!payload && findTopic(text)) return ["knowledge", "FACTS"];
   if (!payload && detectVault(text)) return ["vault", "perintah Memory Vault"];

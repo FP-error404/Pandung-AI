@@ -1,3 +1,4 @@
+import { pick } from "../core/personality.js";
 import { calculateMath, isMathRequest } from "../skills/math.js";
 import { randomMath, checkMath, LEVELS } from "../academy/academy.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -415,6 +416,46 @@ check(r.text.includes("belum tersimpan") && loadMissions().at(-1).status === "wa
 localStorage.setItem = setAsli;
 r = chat("ya");
 check(loadMissions().at(-1).status === "prepared" && tasksNow().length === 4 && JSON.parse(store.get("pandung.pocket.v1")).tasks.length === 4, "misi: coba lagi tanpa tugas dobel");
+clean();
+
+// v6.3.1 parser
+for (const [text, want] of [["12 - 4 x 5 - 2 x 3 + 2 - 1 berapa", -13], ["12-4x5-2x3+2-1 = ?", -13], ["12 - 4 × 5 - 2 × 3 + 2 - 1", -13], ["2(3 + 4)", 14], ["(1+2)(3+4)", 21], ["4x5", 20], ["2 x (3 + 4)", 14], ["2x + 5 = 15", 5], ["2 x + 5 = 15", 5], ["(2+3)^2 - 4 * 5", 5]]) {
+  check(calculateMath(text).result === want, `parser: ${text} -> ${calculateMath(text).result ?? calculateMath(text).error}`);
+}
+clean(); chat("2 + 2"); r = chat("cara ngerjain kpk 12 dan 18");
+check(r.intent === "math" && r.text.includes("= 36") && r.text.includes("18 = 2 × 3 × 3"), "soal baru menang atas soal lama");
+clean(); r = chat("fpb 12 dan 18 gimana caranya?");
+check(r.text.includes("= 6") && r.text.includes("Langkahnya"), "cara di akhir kalimat");
+clean(); r = chat("2 + 3", "cara ngerjainnya?");
+check(r.intent === "explain" && r.text.includes("5"), "cara ngerjainnya -> soal lama");
+
+// v6.3.1 personality
+const bag = ["a", "b", "c", "d", "e", "f"];
+clean(); const six = bag.map(() => pick(bag, "uji"));
+check(new Set(six.slice(0, 5)).size === 5 && pick(bag, "uji") === six[0], "anti-ulang 5 terakhir");
+for (const mode of ["badung", "sopan", "jawa", "gaul"]) {
+  clean();
+  const replies = Array.from({ length: 8 }, () => proses("127 * 3 + 4", mode).text);
+  check(replies.every((t) => t.includes("127 * 3 + 4 = 385")), `${mode}: hasil tidak berubah oleh gaya`);
+  check(replies.every((t, k) => !k || t !== replies[k - 1]), `${mode}: jawaban beruntun tidak kembar`);
+}
+clean(); r = chat("2 + 2", "2+2", "2 + 2");
+check(r.text.includes("Tetap 4") || r.text.includes("tetap 4") || r.text.includes("juga tetap 4"), "sadar pertanyaan berulang");
+for (const text of ["gue gabut nih", "asdf qwer", "apa itu html"]) {
+  clean();
+  const replies = Array.from({ length: 3 }, () => proses(text).text);
+  check(new Set(replies).size === 3, `tidak kembar: ${text}`);
+}
+const acak = Math.random;
+Math.random = () => 0;
+const sassy = (t) => /segini doang|cuti|pemanasan|lengkap/.test(t);
+clean(); check(sassy(proses("1+1", "badung").text), "auto-sass badung");
+check(!sassy(proses("3+3", "badung").text), "auto-sass ada jeda");
+clean(); check(!sassy(proses("1+1", "sopan").text), "sopan tanpa sass");
+for (const text of ["cara 1+1", "ajarin 2+2", "belajar: 2+2", "kpk 2 dan 4"]) { clean(); check(!sassy(proses(text, "badung").text), `guard sass: ${text}`); }
+clean(); chat("gue pengen mati"); r = chat("1+1", "1+1", "1+1");
+check(!sassy(r.text) && !/ngetes|😂/i.test(r.text) && r.text.includes("= 2"), "tanpa candaan setelah krisis");
+Math.random = acak;
 clean();
 
 console.log(`${fail} gagal`);

@@ -162,3 +162,9 @@ Keterbatasan: tetap pencocokan pola. Kalimat di luar pola masuk fallback, dan pe
 - Academy (Matematika): soal acak mudah/sedang/sulit beserta pembahasan.
 - Angka: `150.000` = seratus lima puluh ribu; desimal boleh pakai koma atau titik.
 - Perbaikan: Mission Control melaporkan gagal simpan dan bisa dicoba lagi; nama tugas/catatan kembar tidak salah sasaran.
+
+## v6.3.1 — Personality Engine
+
+- Parser: `x`/`×` di antara angka = kali, perkalian implisit `2(3+4)`, "cara ngerjain <soal baru>" menghitung soal baru.
+- `core/personality.js`: anti-ulang 5 terakhir, gaya jawaban hitungan, sadar pertanyaan berulang, auto-sass (badung/gaul, ada jeda).
+- Setelah sinyal krisis, candaan dimatikan sampai obrolan direset.

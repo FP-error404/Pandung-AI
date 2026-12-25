@@ -24,6 +24,11 @@ function prepare(input) {
     .replace(/\b(berapa hasil dari|hasil dari|berapa hasil|tolong hitung|hitung|kalkulasi|pandung|bro|bre|lur|dong|coba|tolong|gue|gua|deh|pengeluaran)\b/g, " ")
     .replace(/\s+/g, " ").replace(/^[\s,:]+/, "").trim();
 }
+const HOW = "(?:cara|langkah(?:-langkah)?)(?:\\s*(?:nge(?:rjain|rjakan|hitung)|ngitung|menghitung|hitung|kerjain|nyari|cari)(?:in)?)?(?:nya)?";
+const ASK_BEFORE = new RegExp(`^(?:(?:terus|trus|lalu|gimana|bagaimana|jelasin|jelaskan|ajarin|kasih)\\s+)*${HOW}(?:\\s+(?:dari|soal))?(?=\\s|$)`);
+const ASK_AFTER = new RegExp(`[,\\s]+(?:(?:gimana|bagaimana|sama|beserta|pakai)\\s+)?${HOW}[\\s?.!]*$`);
+export const asksSteps = (input) => { const s = prepare(input); return ASK_BEFORE.test(s) || ASK_AFTER.test(s); };
+const times = (s) => s.replace(s.includes("=") ? /(?<=[\d)]\s*)x(?=\s*[\d√])|(?<=[\d)]\s+)x(?=\s*\()/g : /(?<=[\d)!]\s*)x(?=\s*[\d(√])/g, "*");
 const decimal = (s) => s.replace(/(?<=\d),(?=\d)/g, ".");
 
 function evaluate(expression, variable) {
@@ -114,6 +119,12 @@ function statistics(s) {
 }
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+function primes(n) {
+  const factors = [];
+  for (let d = 2; d * d <= n; d++) while (n % d === 0) { factors.push(d); n /= d; }
+  if (n > 1) factors.push(n);
+  return factors;
+}
 function theory(s) {
   const m = s.match(/\b(kpk|fpb|faktorisasi(?: prima)?|faktor prima)\b.*\d/);
   if (!m) return null;
@@ -122,13 +133,12 @@ function theory(s) {
   if (m[1] === "kpk" || m[1] === "fpb") {
     if (list.length < 2) throw new Error(`${m[1].toUpperCase()} butuh minimal dua angka, contoh: ${m[1]} 12 dan 18.`);
     const v = round(list.reduce((a, b) => (m[1] === "fpb" ? gcd(a, b) : (a / gcd(a, b)) * b)));
-    return out(`${m[1].toUpperCase()} ${list.join(" dan ")}`, v);
+    const rule = m[1] === "kpk" ? "semua faktor prima dengan pangkat terbesar" : "faktor prima yang sama dengan pangkat terkecil";
+    return out(`${m[1].toUpperCase()} ${list.join(" dan ")}`, v, [...list.map((x) => `${x} = ${primes(x).join(" × ") || x}`), `${m[1].toUpperCase()}: ambil ${rule} → ${v}`]);
   }
   let n = list[0];
   if (n < 2) throw new Error("Faktorisasi prima mulai dari 2.");
-  const factors = [];
-  for (let d = 2; d * d <= n; d++) while (n % d === 0) { factors.push(d); n /= d; }
-  if (n > 1) factors.push(n);
+  const factors = primes(n);
   return out(`faktorisasi ${list[0]}`, null, [], factors.join(" × "));
 }
 
@@ -230,7 +240,7 @@ function story(raw) {
     const v = round(m[1] / m[2]);
     return out(`${m[1]} dibagi ${m[2]} ${m[3]}`, v, [], `${v.toLocaleString("id-ID")} per ${m[3]}`);
   }
-  if (/\bberapa\b/.test(s) && (m = s.match(re("N\\s+([a-z]+)\\s+(?:(?:harganya|seharga|=)\\s*)?N\\D*?N\\s+\\2\\b")))) {
+  if (/\bberapa\b/.test(s) && (m = s.match(re("N\\s+([a-z]{2,})\\s+(?:(?:harganya|seharga|=)\\s*)?N\\D*?N\\s+\\2\\b")))) {
     const [, a, item, total, b] = m;
     if (!+a) throw new Error("Jumlah awal tidak boleh nol.");
     const each = total / a, v = round(each * b), show = +total >= 100 ? rupiah : round;
@@ -252,6 +262,7 @@ function arithmetic(s) {
     .replace(/\b(dikali|kali)\b/g, "*").replace(/\b(ditambah|tambah)\b/g, "+")
     .replace(/\b(dikurangi|kurang)\b/g, "-").replace(/\b(dibagi|bagi)\b/g, "/")
     .replace(/\bx\b/g, "*")
+    .replace(/(?<=[\d)!])\s*(?=[(√])|(?<=\))\s*(?=\d)/g, "*")
     .replace(/[\s,.?=]+$/, "").replace(/\s+/g, " ").trim();
   if (/[+\-*/^]/.test(e)) e = e.replace(/(?<=\d\s*)!+$/, "");
   if (!/\d/.test(e) || !/[+\-*/^√!()]/.test(e) || /[^\d\s.+\-*/^√!()]/.test(e)) return null;
@@ -262,7 +273,7 @@ function arithmetic(s) {
 const SOLVERS = [statistics, theory, geometry, sequence, conversion, story, equation, arithmetic];
 
 function solve(input) {
-  const text = prepare(input);
+  const text = times(prepare(input).replace(ASK_BEFORE, "").replace(ASK_AFTER, "").trim());
   for (const solver of SOLVERS) {
     const found = solver(text);
     if (found) return found;

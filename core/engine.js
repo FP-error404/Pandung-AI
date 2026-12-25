@@ -2,7 +2,8 @@ import badung from "../langs/id_badung.js";
 import sopan from "../langs/id_sopan.js";
 import jawa from "../langs/jawa.js";
 import { detectBanter } from "../skills/banter.js";
-import { calculateMath } from "../skills/math.js";
+import { pick, observe, styleMath, vary, markSerious, resetPersonality } from "./personality.js";
+import { calculateMath, asksSteps } from "../skills/math.js";
 import { analyzeCode } from "../skills/coding.js";
 import { pickPrank } from "../skills/prank.js";
 
@@ -46,22 +47,7 @@ function normalizeMode(mode) {
   return Object.hasOwn(LANGUAGES, mode) ? mode : "badung";
 }
 
-function chooseNoRepeat(items, key) {
-  if (!Array.isArray(items) || items.length === 0) {
-    return "";
-  }
-
-  const previousIndex = state.lastPick[key];
-  let candidates = items.map((value, index) => ({ value, index }));
-
-  if (candidates.length > 1 && Number.isInteger(previousIndex)) {
-    candidates = candidates.filter((candidate) => candidate.index !== previousIndex);
-  }
-
-  const selected = candidates[Math.floor(Math.random() * candidates.length)];
-  state.lastPick[key] = selected.index;
-  return selected.value;
-}
+const chooseNoRepeat = pick;
 
 function makeResponse(text, topic, code = null, extras = {}) {
   if (topic) {
@@ -142,6 +128,7 @@ function resetContext() {
   resetMemory();
   resetDialog();
   resetEntities();
+  resetPersonality();
 }
 
 export function getTransition(mode) {
@@ -223,7 +210,7 @@ function fillSlot({ kind, action, value }, input, pack, voice) {
   return { intent: "tool", skill: "runTool", result };
 }
 
-function answer(intent, input, pack, voice) {
+function answer(intent, input, pack, voice, mode) {
   switch (intent) {
     case "mission": {
       const key = findMission(input);
@@ -273,7 +260,12 @@ function answer(intent, input, pack, voice) {
     case "math": {
       const c = calculateMath(input);
       if (c.ok) state.lastMath = c;
-      return { text: c.ok ? `${pack.math.result} ${c.expression} = ${c.formattedResult}` : `${pack.math.error}\n${c.error}`, entities: c.ok ? { angka: c.result, satuan: c.unit } : undefined };
+      if (!c.ok) return { text: `${pack.math.error}\n${c.error}`, entities: undefined };
+      const core = `${c.expression} = ${c.formattedResult}`;
+      observe(`math:${core.replace(/\s/g, "")}`);
+      let text = styleMath({ core, expression: c.expression, result: c.formattedResult }, { mode, label: pack.math.result, input, followsMath: memory.turns.at(-1)?.intent === "math" });
+      if (asksSteps(input)) text += `\nLangkahnya:\n${c.steps.join("\n")}`;
+      return { text, entities: c.ok ? { angka: c.result, satuan: c.unit } : undefined };
     }
     case "coding":
       return checkCode(input, pack);
@@ -361,6 +353,8 @@ function runTask(original, pack, mode) {
   const before = dialogState();
   const input = resolveContext(original, memory.turns.at(-1)?.intent);
   const [intent, rule] = classify(input, pack);
+  if (rule === "CRISIS") markSerious();
+  if (intent !== "math") observe(input.toLowerCase().replace(/\W+/g, " "));
   if (intent === "tool" && detectTool(input).tool === "wipe") {
     const outcome = wipeAll();
     return { intent, text: wipeMessage(outcome), action: { type: "wipe" }, trace: makeTrace(original, input, intent, rule, "wipeAll", mode, false, before) };
@@ -368,7 +362,7 @@ function runTask(original, pack, mode) {
   const usedName = intent === "greeting" && Boolean(getName());
   const memoryUsed = input !== original || ["followup", "recall", "vault", "item", "context"].includes(intent) || usedName;
   const voice = getVoice(mode);
-  const result = withQuestion(answer(intent, input, pack, voice), voice);
+  const result = withQuestion(answer(intent, input, pack, voice, mode), voice);
   if (intent === "vault" && detectVault(input).type === "wipe") resetContext();
   else {
     remember(input, intent, result.extras?.findings);
@@ -443,6 +437,7 @@ export function proses(userText, mode = "badung") {
     text = results.map((r, i) => `🧩 ${i + 1} · ${LABELS[r.intent] ?? r.intent}\n${r.text}`).join("\n\n");
     if (tasks.length > MAX_TASKS) text += `\n\n(Maksimal ${MAX_TASKS} tugas per pesan; sisanya belum dijalankan.)`;
   }
+  text = vary(text, normalizeMode(mode), results.some((r) => r.trace.matchedRule === "CRISIS"));
   const code = results.find((r) => r.code)?.code ?? null;
   const intent = results.length > 1 ? "multi" : last.intent;
   const topic = ["followup", "recall", "multi"].includes(intent) ? memory.focus.intent : intent;

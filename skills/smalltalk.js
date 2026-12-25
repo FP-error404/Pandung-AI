@@ -68,3 +68,12 @@ export const SMALLTALK = {
     laugh: ["Wkwk, apaan tuh? Spill dong."]
   }
 };
+
+// Variasi tambahan supaya tidak ada kategori dengan satu jawaban saja. Jawaban krisis sengaja tetap.
+const EXTRA = {
+  badung: { kabar: "Sehat, bre. Lagi ngunyah bambu. Lu gimana?", story: "Kenapa panda nggak pernah debat? Soalnya maunya hitam-putih doang.", capek: "Berat ya, bre. Tarik napas dulu. Mau cerita?", gabut: "Gabut? Kasih gue soal atau minta cerita lucu, bre.", ngopi: "Mantap, ngopi. Panda mah tetap tim bambu.", happy: "Asik! Ceritain dong, bre.", laugh: "Ngakak juga lu. Gara-gara apa?" },
+  sopan: { kabar: "Saya baik. Semoga Anda juga, ya.", story: "Mengapa jam rajin sekali? Karena selalu mengejar waktu.", capek: "Silakan beristirahat sejenak. Apa yang membuat lelah?", gabut: "Mau saya temani dengan cerita ringan atau soal hitungan?", ngopi: "Selamat menikmati minumannya. Sambil mengobrol apa?", happy: "Ikut senang. Boleh diceritakan?", laugh: "Senang melihat Anda terhibur." },
+  jawa: { kabar: "Sehat, lur. Kowe dhewe piye?", story: "Napa pitik nyabrang dalan? Ben tekan sisih kana, lur.", capek: "Leren sik, lur. Ana apa dina iki?", gabut: "Arep tak critani opo tak wenehi soal?", ngopi: "Wah, seger. Ngopine karo apa?", happy: "Melu seneng, lur. Critakna.", laugh: "Ngguyu terus, apik kuwi." },
+  gaul: { kabar: "Aman jaya, bro. Lu sendiri?", story: "Kenapa WiFi galak? Soalnya gampang putus.", capek: "Capek ya, bro. Jeda dulu, terus spill.", gabut: "Gabut? Minta jokes atau kasih gue hitungan.", ngopi: "Ngopi time. Mantap, bro.", happy: "Gokil, ikut hepi. Spill!", laugh: "Ngakak juga. Apaan sih?" }
+};
+for (const [mode, lines] of Object.entries(EXTRA)) for (const [kind, line] of Object.entries(lines)) SMALLTALK[mode][kind].push(line);
