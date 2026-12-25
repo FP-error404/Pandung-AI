@@ -20,11 +20,10 @@
     "detailed": "Ungu bahkan tersebar lebih kuat, tapi porsinya di sinar matahari lebih sedikit dan mata kita lebih peka ke biru."
    },
    "related": [
-    "atmosfer",
-    "cahaya",
-    "panjang_gelombang"
+    "science.sunset"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "bola kecil gampang mental ke mana-mana, bola besar lebih lurus; biru itu yang gampang mental"
   },
   {
    "id": "science.sea_salty",
@@ -47,7 +46,8 @@
     "salinitas",
     "mineral_terlarut"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "panci air garam direbus: airnya hilang, garamnya tinggal"
   },
   {
    "id": "science.photosynthesis",
@@ -68,10 +68,10 @@
     "detailed": "Di kloroplas, reaksi terang menghasilkan ATP, NADPH, dan oksigen; siklus Calvin memakainya untuk mengikat CO2 menjadi gula."
    },
    "related": [
-    "fotosintesis",
-    "reaksi_cahaya"
+    "science.leaf_green"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "daun itu dapur bertenaga matahari"
   },
   {
    "id": "science.gravity",
@@ -92,10 +92,10 @@
     "detailed": "Newton: gaya sebanding dengan hasil kali massa dan berbanding terbalik dengan kuadrat jarak. Relativitas umum menjelaskannya sebagai kelengkungan ruang-waktu."
    },
    "related": [
-    "gravitasi",
-    "gaya_tarik_massa"
+    "science.tides"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "bola yang dilempar ke atas selalu balik turun"
   },
   {
    "id": "science.water_boil",
@@ -118,7 +118,8 @@
     "titik_didih",
     "tekanan_uap"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "tutup panci terdorong saat uapnya sudah cukup kuat"
   },
   {
    "id": "science.eclipse",
@@ -140,10 +141,10 @@
     "detailed": "Orbit Bulan miring sekitar 5° terhadap orbit Bumi, jadi gerhana tidak terjadi tiap bulan. Jangan melihat gerhana matahari tanpa pelindung khusus."
    },
    "related": [
-    "gerhana",
-    "kesegarisan"
+    "science.moonlight"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "tanganmu menutupi lampu sampai muncul bayangan"
   },
   {
    "id": "science.rainbow",
@@ -166,7 +167,8 @@
     "pelangi",
     "dispersi"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "prisma kaca memecah cahaya jadi warna-warni"
   },
   {
    "id": "science.rain",
@@ -187,10 +189,10 @@
     "detailed": "Pengembunan butuh partikel kecil seperti debu atau garam; di awan dingin, kristal es juga berperan membesarkan butiran."
    },
    "related": [
-    "hujan",
-    "siklus_air"
+    "science.lightning"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "tutup panci panas yang meneteskan embun"
   },
   {
    "id": "science.day_night",
@@ -210,10 +212,10 @@
     "detailed": "Rotasi dari barat ke timur membuat Matahari tampak terbit di timur dan tenggelam di barat."
    },
    "related": [
-    "siang_malam",
-    "rotasi_bumi"
+    "science.seasons"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "bola diputar di depan senter"
   },
   {
    "id": "science.seasons",
@@ -233,10 +235,10 @@
     "detailed": "Belahan yang condong ke Matahari mendapat sinar lebih tegak dan siang lebih panjang; belahan lain sebaliknya."
    },
    "related": [
-    "musim",
-    "kemiringan_sumbu"
+    "science.day_night"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "senter tegak terasa lebih terang daripada senter miring"
   },
   {
    "id": "science.ice_floats",
@@ -245,7 +247,8 @@
    "concept": "anomali_air",
    "aliases": [
     "kenapa es mengapung",
-    "kenapa es batu ngambang"
+    "kenapa es batu ngambang",
+    "kenapa es batu mengapung di air"
    ],
    "facts": [
     "Es punya massa jenis lebih kecil daripada air cair.",
@@ -259,7 +262,8 @@
     "massa_jenis",
     "anomali_air"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "gabus mengapung karena lebih ringan untuk ukuran yang sama"
   },
   {
    "id": "science.leaf_green",
@@ -279,10 +283,192 @@
     "detailed": "Klorofil a dan b berada di kloroplas dan menangkap energi cahaya untuk fotosintesis."
    },
    "related": [
-    "klorofil",
-    "penyerapan_cahaya"
+    "science.photosynthesis"
    ],
-   "confidence": 1
+   "confidence": 1,
+   "analogy": "daun seperti penyaring yang menyisakan hijau"
+  },
+  {
+   "id": "science.sweet",
+   "topic": "rasa_manis",
+   "subject": "sains",
+   "concept": "rasa_manis",
+   "aliases": [
+    "kenapa gula rasanya manis",
+    "kenapa gula manis"
+   ],
+   "facts": [
+    "Molekul gula menempel pada reseptor rasa manis di lidah.",
+    "Reseptor manis utama terdiri dari protein T1R2 dan T1R3."
+   ],
+   "explanation": {
+    "simple": "Gula pas dengan sensor manis di lidah, lalu otak membacanya sebagai manis.",
+    "detailed": "Ikatan gula dengan reseptor memicu sinyal saraf ke otak; manis membantu kita mengenali sumber energi."
+   },
+   "related": [],
+   "confidence": 1,
+   "analogy": "kunci yang pas membuka gembok"
+  },
+  {
+   "id": "science.lightning",
+   "topic": "petir",
+   "subject": "sains",
+   "concept": "petir",
+   "aliases": [
+    "kenapa petir terjadi",
+    "kenapa ada petir",
+    "apa itu petir"
+   ],
+   "facts": [
+    "Tabrakan butiran es di awan badai memisahkan muatan listrik.",
+    "Udara di jalur petir bisa memanas hingga sekitar 30.000°C."
+   ],
+   "explanation": {
+    "simple": "Muatan listrik menumpuk, lalu lepas sebagai kilatan.",
+    "detailed": "Saat beda muatan cukup besar, udara menghantarkan listrik; udara yang memuai mendadak terdengar sebagai guntur."
+   },
+   "related": [
+    "science.rain"
+   ],
+   "confidence": 1,
+   "analogy": "setrum kecil saat pegang gagang pintu, versi raksasa"
+  },
+  {
+   "id": "science.moonlight",
+   "topic": "cahaya_bulan",
+   "subject": "sains",
+   "concept": "cahaya_bulan",
+   "aliases": [
+    "kenapa bulan bersinar",
+    "kenapa bulan terang",
+    "kenapa bulan bercahaya"
+   ],
+   "facts": [
+    "Bulan tidak menghasilkan cahaya sendiri.",
+    "Bulan hanya memantulkan sekitar 12% cahaya Matahari yang mengenainya."
+   ],
+   "explanation": {
+    "simple": "Bulan bersinar karena memantulkan cahaya Matahari.",
+    "detailed": "Bentuk bulan berubah karena porsi sisi terang yang terlihat dari Bumi berubah sepanjang orbitnya."
+   },
+   "related": [
+    "science.eclipse"
+   ],
+   "confidence": 1,
+   "analogy": "cermin kusam yang disorot senter"
+  },
+  {
+   "id": "science.sleep",
+   "topic": "kurang_tidur",
+   "subject": "sains",
+   "concept": "kurang_tidur",
+   "aliases": [
+    "kenapa kurang tidur bikin lemas",
+    "kenapa tubuh lemas saat kurang tidur",
+    "kenapa tubuh terasa lemas kurang tidur",
+    "kenapa kurang tidur badan lemes"
+   ],
+   "facts": [
+    "Tidur dipakai tubuh dan otak untuk pemulihan.",
+    "Orang dewasa umumnya butuh minimal 7 jam tidur."
+   ],
+   "explanation": {
+    "simple": "Kurang tidur membuat pemulihan belum selesai, jadi badan lemas.",
+    "detailed": "Adenosin yang menimbulkan kantuk belum cukup dibersihkan, sehingga perhatian dan reaksi menurun. Lemas yang terus-menerus sebaiknya diperiksa dokter."
+   },
+   "related": [],
+   "confidence": 1,
+   "analogy": "HP yang belum selesai di-charge"
+  },
+  {
+   "id": "science.night_sky",
+   "topic": "langit_malam",
+   "subject": "sains",
+   "concept": "langit_malam",
+   "aliases": [
+    "kenapa langit malam gelap",
+    "kenapa malam gelap"
+   ],
+   "facts": [
+    "Usia alam semesta terbatas, sekitar 13,8 miliar tahun.",
+    "Alam semesta mengembang sehingga cahaya jauh bergeser ke luar rentang tampak."
+   ],
+   "explanation": {
+    "simple": "Cahaya dari segala arah belum cukup untuk membuat langit malam terang.",
+    "detailed": "Ini disebut paradoks Olbers: kalau alam semesta abadi, statis, dan tak terbatas, langit malam seharusnya terang."
+   },
+   "related": [],
+   "confidence": 1,
+   "analogy": "lampu di kota yang sangat jauh, cahayanya belum atau tak lagi terlihat"
+  },
+  {
+   "id": "science.tides",
+   "topic": "pasang_surut",
+   "subject": "sains",
+   "concept": "pasang_surut",
+   "aliases": [
+    "kenapa air laut pasang",
+    "kenapa ada pasang surut"
+   ],
+   "facts": [
+    "Pasang surut terutama disebabkan gravitasi Bulan.",
+    "Matahari juga berpengaruh, tapi lebih kecil."
+   ],
+   "explanation": {
+    "simple": "Tarikan Bulan membuat air laut naik dan turun.",
+    "detailed": "Perbedaan kuat tarikan di dua sisi Bumi membentuk dua tonjolan air; bentuk pantai ikut menentukan tinggi pasang."
+   },
+   "related": [
+    "science.gravity"
+   ],
+   "confidence": 1,
+   "analogy": "air di ember yang ditarik-tarik pelan"
+  },
+  {
+   "id": "science.wind",
+   "topic": "angin",
+   "subject": "sains",
+   "concept": "angin",
+   "aliases": [
+    "kenapa ada angin",
+    "kenapa angin bertiup",
+    "apa itu angin"
+   ],
+   "facts": [
+    "Angin adalah udara yang bergerak karena perbedaan tekanan.",
+    "Perbedaan tekanan banyak dipicu pemanasan Matahari yang tidak merata."
+   ],
+   "explanation": {
+    "simple": "Udara mengalir dari tekanan tinggi ke tekanan rendah.",
+    "detailed": "Rotasi Bumi membelokkan arah angin (efek Coriolis)."
+   },
+   "related": [],
+   "confidence": 1,
+   "analogy": "udara keluar dari balon yang dibuka"
+  },
+  {
+   "id": "science.sunset",
+   "topic": "senja",
+   "subject": "sains",
+   "concept": "senja",
+   "aliases": [
+    "kenapa senja jingga",
+    "kenapa langit sore merah",
+    "kenapa langit senja oranye"
+   ],
+   "facts": [
+    "Saat senja, cahaya matahari menempuh atmosfer lebih panjang.",
+    "Cahaya biru banyak tersebar keluar jalur pandang."
+   ],
+   "explanation": {
+    "simple": "Yang tersisa sampai ke mata dominan merah dan jingga.",
+    "detailed": "Debu dan partikel di udara dapat mengubah pekatnya warna senja."
+   },
+   "related": [
+    "science.sky_blue"
+   ],
+   "confidence": 1,
+   "analogy": "makin panjang jalan, makin banyak penumpang biru turun duluan"
   }
  ]
 }

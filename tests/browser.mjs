@@ -29,7 +29,9 @@ page.on("pageerror", (e) => errors.push(e.message));
 
 const say = async (text) => {
   await page.fill("#message-input", text);
+  const count = await page.locator(".message-bot").count();
   await page.press("#message-input", "Enter");
+  await page.waitForFunction((n) => document.querySelectorAll(".message-bot").length > n, count);
   return page.locator(".message-bot .message-text").last().innerText();
 };
 const closeDialog = async () => { if (await page.locator("dialog[open]").count()) await page.click("dialog[open] .panel-head > .copy-button"); };
@@ -131,6 +133,15 @@ try {
 
   check((await say("kenapa langit biru?")).includes("biru"), "atlas di UI");
 
+  const stored = () => page.evaluate(async () => { const b = await import("./core/brain.js"); await b.brainSettled(); return (await indexedDB.databases()).some((d) => d.name === "pandung-brain"); });
+  check(await stored(), "otak di IndexedDB");
+  check((await page.locator("#brain-badge").innerText()).includes("Aktif"), "indikator memori");
+  await page.reload();
+  await page.waitForSelector(".message-bot");
+  await stored();
+  const recap = await say("apa yang lu ingat tentang gue?");
+  check(recap.includes("/30") && !recap.includes(" 0/30"), "otak bertahan setelah reload");
+
   // Penghapusan gagal lalu berhasil
   await say("ingat nama gue Budi");
   await page.evaluate(() => { window.realRemove = Storage.prototype.removeItem; Storage.prototype.removeItem = () => { throw new Error("x"); }; });
@@ -139,6 +150,7 @@ try {
   await page.evaluate(() => { Storage.prototype.removeItem = window.realRemove; });
   check((await say("hapus semua data")).includes("sudah dihapus"), "hapus berhasil");
   check((await page.evaluate(() => Object.keys(localStorage).length)) === 0, "localStorage kosong");
+  check(!(await stored()), "IndexedDB kosong");
 
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);

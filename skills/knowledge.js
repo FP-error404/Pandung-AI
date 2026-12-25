@@ -28,7 +28,7 @@ export function findTopic(input) {
 // ---- Knowledge Atlas ----
 const SYN = { knp: "kenapa", knpa: "kenapa", knapa: "kenapa", napa: "kenapa", mengapa: "kenapa", kok: "kenapa", gmn: "gimana", bagaimana: "gimana", aer: "air", lautan: "laut", mendidih: "didih", ngambang: "mengapung", tanaman: "tumbuhan" };
 const CUES = new Set(["kenapa", "apa", "apaan", "gimana", "jelasin", "jelaskan", "proses", "pengertian"]);
-const STOP = new Set([...CUES, ..."sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba".split(" ")]);
+const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba".split(" ")]);
 // Kata sah yang mirip istilah pack; jangan dianggap typo.
 const REAL = new Set(["hutan", "hujat", "lagi", "laun"]);
 
@@ -74,14 +74,22 @@ function search(all) {
   return best && best.score >= min ? { concept: best.concept, score: Number(best.score.toFixed(2)) } : null;
 }
 
-const FOLLOW = /^(?:(?:jelasin|jelaskan|coba)\s+)?(?:yang\s+)?(?:lebih\s+)?(?:lengkap|detail|panjang|singkat|simpel|pendek|lagi|kenapa bisa)(?:nya)?(?:\s+(?:dong|aja|deh|sih|bre|lur))*$/;
+const FOLLOW = /^(?:(?:jelasin|jelaskan|coba|kasih|pakai|pake|apa)\s+)*(?:(?:yang|dengan)\s+)?(?:lebih\s+)?(?:lengkap|detail|panjang|singkat|simpel|pendek|gampang|mudah|lagi|kenapa bisa|contoh|analogi|bandingkan|bandingin|bahasa anak kecil|akibat|lanjut)(?:nya)?(?:\s+(?:dong|aja|deh|sih|bre|lur|begitu|gitu|sehari|hari|dengan|sesuatu))*$/;
+const DEPTHS = [["analogi", /contoh|analogi|banding|gampang|mudah|anak kecil/], ["singkat", /singkat|simpel|pendek/], ["akibat", /akibat/], ["lanjut", /lanjut/], ["lengkap", /lengkap|detail|panjang/]];
+// Pertanyaan dengan "tidak": tawarkan versi positifnya, jangan dijawab seolah sama.
+export function nearMiss(input) {
+  const all = words(input);
+  const rest = all.filter((w) => !["tidak", "nggak", "gak", "bukan"].includes(w));
+  return rest.length < all.length ? search(rest)?.concept.aliases[0] ?? null : null;
+}
 let last = null;
+export const atlasSize = () => getConcepts().length;
 export const resetAtlas = () => { last = null; };
 
 export function findAtlas(input, previousIntent) {
   const all = words(input);
   const text = all.join(" ");
-  const depth = /\b(singkat|simpel|pendek)/.test(text) ? "singkat" : /\b(lengkap|detail|panjang)/.test(text) ? "lengkap" : "normal";
+  const depth = DEPTHS.find(([, re]) => re.test(text))?.[0] ?? "normal";
   if (previousIntent === "knowledge" && last && FOLLOW.test(text)) return { ...last, depth: depth === "normal" ? "lengkap" : depth };
   const found = search(all);
   return found && { ...found, depth };
@@ -98,7 +106,11 @@ export function composeAnswer(hit, mode) {
   last = hit;
   const { concept, depth } = hit;
   const { simple, detailed } = concept.explanation;
+  const next = getConcepts().find((c) => c.id === concept.related?.[0]);
   const body = depth === "singkat" ? simple
+    : depth === "analogi" ? `${simple}\nIbaratnya: ${concept.analogy ?? concept.facts[0]}.`
+    : depth === "akibat" ? `Catatan khusus soal akibatnya belum ada. Yang gue punya: ${concept.facts.join(" ")}`
+    : depth === "lanjut" ? (next ? `Yang nyambung: coba tanya “${next.aliases[0]}?”` : "Belum ada topik sambungannya di Atlas.")
     : depth === "lengkap" ? `${detailed}\n\n${concept.facts.map((f) => `• ${f}`).join("\n")}`
     : `${simple} ${concept.facts[0]}`;
   if (isSerious()) return body;

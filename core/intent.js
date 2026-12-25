@@ -7,6 +7,7 @@ import { detectChatty } from "../skills/chatty.js";
 import { findMission, isVagueMission, pendingMission } from "./mission.js";
 import { detectItem } from "./context.js";
 import { detectTool } from "../tools/pocket.js";
+import { detectCasual } from "../skills/casual.js";
 import { findAtlas, findTopic } from "../skills/knowledge.js";
 import { detectVault } from "./profile-memory.js";
 
@@ -42,6 +43,7 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   const smalltalk = detectSmalltalk(cleanText);
   const chatty = payload ? null : detectChatty(text);
   if (smalltalk === "heavy") return ["smalltalk", "CRISIS"];
+  if (/^(export|ekspor|import|impor) otak[\s!.]*$/i.test(text)) return ["brain", "perintah otak"];
   if (!payload && detectTool(text)) return ["tool", "detectTool"];
   if (!payload && detectItem(text)) return ["item", "Context Resolver + daftar"];
   if (!payload && (findMission(text) || isVagueMission(text))) return ["mission", "MISSIONS"];
@@ -61,15 +63,20 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (ROAST.test(text)) return ["roasting", "ROAST"];
   if (LEARN.test(text)) return ["learn", "LEARN"];
   if (!payload && findAtlas(text, previousIntent)) return ["knowledge", "ATLAS"];
+  const casual = payload ? null : detectCasual(text, previousIntent);
+  if (casual === "lanjut" || casual === "answer") return ["casual", `casual:${casual}`];
   if (focus.intent && isFollowUp(text)) return ["followup", "FOLLOW_WORDS + fokus"];
   if (THANKS.test(text)) return ["thanks", "THANKS"];
   if (IDENTITY.test(text)) return ["identity", "IDENTITY"];
   if (detectBanter(text, pack, previousIntent)) return ["banter", "detectBanter"];
   if (CODE_TOPIC.test(text) && (CODE_ACTION.test(text) || PROBLEM.test(text) || ASK.test(text))) return ["codeask", "CODE_TOPIC"];
   if (PROBLEM.test(text)) return ["problem", "PROBLEM"];
+  if (casual && casual !== "sambung" && (!smalltalk || casual === "agree")) return ["casual", `casual:${casual}`];
   // Smalltalk bermakna tetap menang; tawa satu kata sengaja masuk lapisan chatty.
   if (smalltalk && chatty !== "laugh") return ["smalltalk", `smalltalk:${smalltalk}`];
   if (chatty) return ["chatty", `chatty:${chatty}`];
   if (GREETING.test(text)) return ["greeting", "GREETING"];
+  if (casual) return ["casual", `casual:${casual}`];
+  if (!payload && /^(kenapa|mengapa|kok|apa itu|apakah|bagaimana|gimana)\b.{4,}/i.test(text)) return ["unknown", "pertanyaan di luar Atlas"];
   return ["fallback", "tidak ada aturan yang cocok"];
 }

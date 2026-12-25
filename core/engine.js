@@ -24,9 +24,13 @@ import { resetDraft } from "../workshop/sandbox.js";
 import { reportRemoval } from "./store.js";
 import { splitTasks, RUNNABLE, MAX_TASKS, COMMANDS, AND } from "./planner.js";
 import { detectTool, runTool, runItem } from "../tools/pocket.js";
-import { composeAnswer, findAtlas, resetAtlas, FACTS, findTopic } from "../skills/knowledge.js";
+import { composeAnswer, findAtlas, resetAtlas, atlasSize, nearMiss, FACTS, findTopic } from "../skills/knowledge.js";
 import { SUBJECTS } from "../academy/academy.js";
 import { resolveIntent } from "./intent.js";
+import { detectCasual, casualReply, resetCasual, mirrorReply, unknownReply, keywordOf } from "../skills/casual.js";
+import { knowledgeReady } from "./knowledge.js";
+import { saveBrain, recordTurn, forgetTurns, describeBrain, wipeBrain } from "./brain.js";
+import { forgetTarget } from "./profile-memory.js";
 import { memory, remember, lastProblem, resetMemory } from "./memory.js";
 import { getVoice } from "./voice.js";
 
@@ -117,6 +121,7 @@ export function getConversationState() {
 
 export function resetConversationState() {
   resetAtlas();
+  resetCasual();
   state.totalMsg = 0;
   state.micin = 0;
   state.topikTerakhir = null;
@@ -244,7 +249,23 @@ function answer(intent, input, pack, voice, mode) {
       return { text: last ? `Langkahnya:\n${last.steps.join("\n") || last.expression}\nHasil akhir: ${last.formattedResult}` : "Belum ada hitungan yang bisa gue jelasin. Kirim soalnya dulu." };
     }
     case "vault":
-      return { text: runVault(detectVault(input), voice.vault) };
+{
+      const command = detectVault(input);
+      const before = loadProfile().facts;
+      let text = runVault(command, voice.vault);
+      if (command.type === "wipe") wipeBrain();
+      else if (command.type === "forget") {
+        const kept = loadProfile().facts.map((f) => f.value);
+        const gone = before.map((f) => f.value).filter((v) => !kept.includes(v));
+        if (forgetTurns([forgetTarget(command.target), ...gone]) && text === voice.vault.notFound) text = voice.vault.forgot;
+      } else if (command.type === "save") saveBrain();
+      else if (command.type === "list") text += describeBrain();
+      return { text };
+    }
+    case "brain":
+      return /^(export|ekspor)/i.test(input)
+        ? { text: "Gue siapin file otak (riwayat ringkas, ingatan, mode). Simpan di tempat aman.", action: { type: "brain-export" } }
+        : { text: "Pilih file otak lewat tombol di bawah. Isi otak sekarang bakal diganti.", action: { type: "brain-import" } };
     case "smalltalk": {
       const kind = detectSmalltalk(input);
       return { text: chooseNoRepeat(SMALLTALK[pack.id][kind], `smalltalk:${kind}`) };
@@ -252,6 +273,13 @@ function answer(intent, input, pack, voice, mode) {
     case "chatty": {
       const chattyKind = detectChatty(input) ?? "gibberish";
       return { text: chooseNoRepeat(CHATTY_REPLIES[pack.id]?.[chattyKind] ?? CHATTY_REPLIES.badung[chattyKind], `chatty:${chattyKind}`) };
+    }
+    case "casual":
+      return { text: casualReply(detectCasual(input, memory.turns.at(-1)?.intent), input, mode) };
+    case "unknown": {
+      if (!knowledgeReady()) return { text: "Atlas belum berhasil dimuat, jadi gue belum bisa cek topik ini. Coba kirim lagi pas koneksi stabil." };
+      const near = nearMiss(input);
+      return { text: unknownReply(input, atlasSize(), mode) + (near ? `\nYang ada di Atlas: “${near}”. Itu yang dimaksud?` : "") };
     }
     case "recall": {
       const turn = lastProblem();
@@ -306,12 +334,8 @@ function answer(intent, input, pack, voice, mode) {
       return { text: chooseNoRepeat(voice.closing, "closing") };
     default: {
       if (isLikelyCapsLock(input)) return { text: chooseNoRepeat(pack.caps, "caps") };
-      const keyword = getKeyword(input);
-      const base = chooseNoRepeat(pack.fallback, "fallback");
-      return {
-        text: keyword ? `${base}\n\nKata yang paling kebaca dari pesanmu: “${keyword}”.` : base,
-        extras: { mirroredKeyword: keyword }
-      };
+      const keyword = keywordOf(input) ?? getKeyword(input);
+      return { text: mirrorReply(keyword, mode), extras: { mirroredKeyword: keyword } };
     }
   }
 }
@@ -322,12 +346,12 @@ const SKILLS = {
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
   codeask: "needCode", problem: "needError", prank: "pickPrank", banter: "detectBanter", roasting: "roasting",
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
-  item: "runItem", context: "describeContext"
+  item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
-const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions]];
+const STORES = [["Memory Vault", resetProfile], ["catatan, tugas & timer", resetPocket], ["progres belajar", resetLearner], ["kode Workshop", resetDraft], ["riwayat misi", resetMissions], ["Persistent Brain", wipeBrain]];
 export function wipeAll() {
   const failed = STORES.filter(([, reset]) => !reset()).map(([label]) => label);
   resetConversationState();
@@ -343,6 +367,7 @@ export const getSavedMode = () => loadProfile().preferences?.language ?? null;
 export function saveMode(mode) {
   const profile = loadProfile();
   saveProfile({ ...profile, preferences: { language: normalizeMode(mode) } });
+  saveBrain();
 }
 
 const classify = (text, pack) => resolveIntent(text, pack, memory.focus, memory.turns.at(-1)?.intent);
@@ -450,6 +475,10 @@ export function proses(userText, mode = "badung") {
   const code = results.find((r) => r.code)?.code ?? null;
   const intent = results.length > 1 ? "multi" : last.intent;
   const topic = ["followup", "recall", "multi"].includes(intent) ? memory.focus.intent : intent;
+
+  // Perintah data dan pesan krisis tidak masuk riwayat permanen.
+  const PRIVATE = ["vault", "brain", "tool", "item", "recall", "context"];
+  if (!results.some((r) => PRIVATE.includes(r.intent) || r.trace.matchedRule === "CRISIS")) recordTurn(input, text, last.entities?.topik ?? keywordOf(input));
 
   return makeResponse(text, topic, code, { ...last.extras, intent, actions: results.map((r) => r.action).filter(Boolean), trace: results.map((r) => r.trace) });
 }

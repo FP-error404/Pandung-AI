@@ -11,9 +11,11 @@ export const knowledgeReady = () => ready;
 export function loadKnowledge(read = fetchJson) {
   pending ??= (async () => {
     const { packs } = await read("manifest.json");
-    const loaded = await Promise.all(packs.map((p) => read(p.file)));
-    concepts = loaded.flatMap((p) => p.concepts);
-    return (ready = true);
+    // Satu pack rusak tidak boleh mematikan yang lain.
+    const loaded = await Promise.allSettled(packs.map((p) => read(p.file)));
+    concepts = loaded.flatMap((r) => r.value?.concepts ?? []).filter((c) => c?.id && c.aliases?.length && c.facts?.length && c.explanation?.simple && c.explanation.detailed);
+    if (loaded.some((r) => r.status === "rejected")) pending = null;
+    return (ready = concepts.length > 0);
   })().catch(() => { pending = null; return false; });
   return pending;
 }

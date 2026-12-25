@@ -29,6 +29,8 @@ export function detectVault(input) {
   return null;
 }
 
+export const forgetTarget = (target) => target.toLowerCase().replace(/\b(gue|gua|aku|saya|ku|dong|ya)\b|[.!]/g, "").trim().replace(/^proyek/, "project");
+
 export function runVault(command, words) {
   const profile = loadProfile();
   const list = (facts) => facts.map((f) => `• ${f.key === "catatan" ? "" : `${f.key}: `}${f.value}`).join("\n");
@@ -42,7 +44,7 @@ export function runVault(command, words) {
     return found.length ? `${words.list}\n${list(found)}` : words.empty;
   }
   if (command.type === "forget") {
-    const target = command.target.toLowerCase().replace(/\b(gue|gua|aku|saya|ku|dong|ya)\b|[.!]/g, "").trim().replace(/^proyek/, "project");
+    const target = forgetTarget(command.target);
     const rest = profile.facts.filter((f) => target.length < 3 || !`${f.key} ${f.value}`.toLowerCase().includes(target));
     if (rest.length === profile.facts.length) return words.notFound;
     return saveProfile({ ...profile, facts: rest }) ? words.forgot : words.wipeFail;

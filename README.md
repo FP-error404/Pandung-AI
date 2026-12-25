@@ -193,3 +193,19 @@ skills/knowledge.js        pencarian + penyusun jawaban
 **Offline & lazy load:** pack dibaca ke memori saat pengguna mulai mengetik, dan file-nya di-precache service worker (Cache API). Belum pakai localStorage/IndexedDB.
 
 **Batasan:** isi fakta berbahasa Indonesia di semua mode (yang berubah hanya pembuka/penutup). Pencarian memakai token berbobot IDF, alias, dan Levenshtein; belum BM25 penuh.
+
+## v6.4.1 — Random Chat & fallback baru
+
+- `skills/casual.js`: obrolan santai per mode, sambungan "terus?/kenapa?", dan tebak-tebakan.
+- Pertanyaan di luar Atlas dijawab jujur; pertanyaan bernada "tidak" diberi klarifikasi.
+- Follow-up: contoh, analogi, lebih gampang, akibat, lanjut (lewat `related`). Field baru konsep: `analogy`.
+- Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
+- Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
+
+## v6.4.2 — Persistent Brain
+
+- `core/brain.js`: 30 ringkasan giliran, topik terakhir, ingatan, dan mode di IndexedDB; cadangan localStorage.
+- Perintah: `ingat …`, `apa yang lu ingat tentang gue?`, `lupakan …`, `export otak`, `import otak` (mengganti isi), `hapus semua data`.
+- Tidak direkam: pesan berisi pola rahasia, pesan krisis, dan perintah data. Filter pola tidak menjamin semua rahasia tertangkap.
+- File export tidak terenkripsi.
+- Hapus semua data juga menghapus metadata manifest di Cache API; kalau offline, Atlas baru pulih setelah online.

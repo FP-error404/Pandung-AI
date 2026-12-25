@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.4.0"'), "service worker cache v6.4.0");
+check(sw.includes('const CACHE = "pandung-v6.4.2"'), "service worker cache v6.4.2");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -502,6 +502,46 @@ for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
 for (const q of ["wkwk", "asdfgh", "air", "kenapa laut biru", "kenapa air mendidih 70 derajat", "kenapa air laut tidak asin", "kenapa ada hutan", "jelasin lengkapnya"]) {
   clean(); check(!proses(q, "badung").trace[0].konsep, `atlas menolak: ${q}`);
 }
+clean();
+
+// v6.4.1 obrolan & fallback
+const kaku = /buffering|konteksnya masih tipis|paling kebaca|tulis ulang/i;
+for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
+  clean();
+  for (const q of ["lagi makan nih", "makan nasi sama ikan", "ikannya digoreng", "enak banget", "lu masak sendiri?", "terus?", "aduh capek banget", "wkwk bener juga", "kamu pinter juga ya", "kenapa bumi datar?"]) {
+    const a = proses(q, mode);
+    check(a.intent !== "fallback" && !kaku.test(a.text), `natural ${mode}: ${q} -> ${a.intent}`);
+  }
+}
+for (const [q, id] of [["kenapa air laut asin?", "sea_salty"], ["kenapa gula rasanya manis?", "sweet"], ["kenapa petir terjadi?", "lightning"], ["knp bulan bersinar", "moonlight"], ["kenapa pelangi terbentuk?", "rainbow"], ["kenapa es batu mengapung di air?", "ice_floats"], ["kenapa tubuh terasa lemas saat kurang tidur?", "sleep"], ["kenapa langit malam gelap?", "night_sky"]]) {
+  clean(); check(proses(q, "badung").trace[0].konsep === `science.${id}`, `konsep: ${q}`);
+}
+for (const q of ["jelasin lebih gampang", "kasih contoh", "pakai analogi", "kenapa bisa begitu?", "apa akibatnya?", "lanjut"]) {
+  clean(); proses("kenapa langit biru?", "badung"); check(proses(q, "badung").trace[0].konsep === "science.sky_blue", `follow-up: ${q}`);
+}
+for (const q of ["tiktik", "asdfgh"]) { clean(); check(proses(q, "badung").intent === "chatty", `gibberish: ${q}`); }
+clean(); check(proses("kenapa laut tidak asin?", "badung").text.includes("kenapa air laut asin"), "negasi diklarifikasi");
+clean();
+
+// v6.4.2 Persistent Brain (Node tanpa IndexedDB = jalur cadangan localStorage)
+const brain = await import("../core/brain.js");
+clean(); store.clear(); await brain.initBrain();
+const saved = () => JSON.parse(store.get("pandung.brain.v1") ?? "null");
+for (let i = 0; i < 35; i++) proses(`cerita nomor ${i}`, "badung");
+await brain.brainSettled();
+check(saved().turns.length === 30, "30 giliran terakhir");
+proses("ingat nama gue Budi"); proses("gue Budi lagi makan"); proses("ingat password gue rahasia123"); proses("password gue rahasia123");
+await brain.brainSettled();
+check(saved().facts[0].value === "Budi" && !JSON.stringify(saved()).includes("rahasia123"), "fakta tersimpan, rahasia tidak");
+check(proses("apa yang lu ingat tentang gue?").text.includes("30/30"), "ringkasan otak");
+check(proses("export otak").actions[0].type === "brain-export" && proses("import otak").actions[0].type === "brain-import", "perintah otak");
+const dump = JSON.parse(JSON.stringify(brain.exportBrain()));
+proses("lupakan nama gue"); await brain.brainSettled();
+check(!JSON.stringify(saved()).includes("Budi"), "lupakan membersihkan fakta dan riwayat");
+check(!brain.importBrain({ turns: [] }) && brain.importBrain(dump), "validasi impor");
+check(proses("apa yang lu ingat tentang gue?").text.includes("Budi"), "impor mengembalikan ingatan");
+proses("hapus semua data"); await brain.brainSettled();
+check(store.size === 0, "otak terhapus total");
 clean();
 
 console.log(`${fail} gagal`);

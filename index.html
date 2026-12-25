@@ -22,6 +22,7 @@
       </div>
 
       <div class="header-controls">
+        <div class="micin-badge" id="brain-badge" aria-live="polite">🧠 …</div>
         <div class="micin-badge" id="micin-badge" aria-live="polite">
           <span class="badge-dot" aria-hidden="true"></span>
           <span id="micin-label">Micin Lv.0</span>
@@ -92,6 +93,7 @@
 
   <script type="module">
     import { initPanels, runActions } from "./ui/panels.js";
+    import { initBrain, exportBrain, importBrain, brainSettled } from "./core/brain.js";
     import { knowledgeReady, loadKnowledge } from "./core/knowledge.js";
     import { proses, getMicinLevel, getLangPack, getTransition, getSavedMode, saveMode } from "./core/engine.js";
 
@@ -240,6 +242,37 @@
       appendMessage("bot", pack.greeting[0].replaceAll("{nick}", pack.nicks[0]));
     }
 
+    const brainBadge = document.querySelector("#brain-badge");
+    function brainAction({ type }) {
+      if (type === "wipe") brainSettled().then((ok) => { if (!ok) appendNotice("⚠️ Database otak belum terhapus. Tutup tab Pandung lain, lalu ulangi."); });
+      if (type === "brain-export") {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(exportBrain(), null, 2)], { type: "application/json" }));
+        link.download = "pandung-otak.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }
+      if (type === "brain-import") {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = ".json,application/json";
+        picker.className = "brain-file";
+        picker.addEventListener("change", async () => {
+          let ok = false;
+          try { const file = picker.files[0]; ok = file.size < 200000 && importBrain(JSON.parse(await file.text())); } catch {}
+          if (ok) { languageMode.value = activeMode = getSavedMode() ?? activeMode; picker.remove(); }
+          appendNotice(ok ? "🧠 Otak berhasil diimpor." : "⚠️ File itu bukan otak Pandung yang valid.");
+        });
+        chatLog.append(picker);
+        scrollToLatest();
+      }
+    }
+
+    initBrain(({ ok, backend, count }) => {
+      brainBadge.textContent = ok ? "🧠 Aktif" : "🧠 Gagal";
+      brainBadge.title = `Memori ${ok ? "aktif" : "gagal disimpan"} · ${backend} · ${count} giliran`;
+    }).then(() => { languageMode.value = activeMode = getSavedMode() ?? activeMode; });
+
     function sendMessage(rawText) {
       const userText = rawText.trim();
       if (!userText) {
@@ -255,7 +288,7 @@
       const reply = () => {
       const response = proses(userText, mode);
       appendMessage("bot", response.text, response.code || null, response.trace);
-      if (response.actions) runActions(response.actions);
+      if (response.actions) { runActions(response.actions.filter((a) => !a.type.startsWith("brain-"))); response.actions.forEach(brainAction); }
       updateMicinBadge();
 
       if ((activeMode !== "sopan") && typeof navigator.vibrate === "function") {
@@ -266,7 +299,7 @@
       messageInput.focus();
       };
       // Pack dimuat saat pesan pertama; gagal muat = jawab tanpa Atlas, coba lagi nanti.
-      const asks = /kenapa|kok|apa|knp|knpa|napa|gimana|gmn|jelas|proses/i.test(userText);
+      const asks = /\b(kenapa|mengapa|kok|apa(an|kah)?|knp|knpa|napa|gimana|gmn|jela(s|sin|skan)|proses|bagaimana)\b/i.test(userText);
       if (knowledgeReady() || !asks) reply(); else loadKnowledge().then(reply);
     }
 
