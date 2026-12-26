@@ -1,10 +1,11 @@
 // Alasan di balik angka: kenapa nilai lain bisa muncul, cek balik, versi gampang, dan analogi.
 // Semuanya dihitung ulang dari angka soal yang sedang dibahas.
 import { pretty, doneWord, evalEquation } from "./trace.js";
+import { implicitAsSum, skipped } from "./slips.js";
 
 const round = (x) => Number(x.toPrecision(10));
 const sum = (list) => round(list.reduce((a, b) => a + b, 0));
-const same = (value, asked) => {
+export const same = (value, asked) => {
   if (!Number.isFinite(value)) return false;
   const digits = String(asked).split(".")[1]?.length ?? 0;
   return Math.abs(value - asked) < 1e-9 || (digits > 0 && Math.abs(value - asked) <= 0.6 / 10 ** digits);
@@ -42,12 +43,12 @@ function arithmeticSlips(c) {
   const flat = tokens.filter((t) => t !== "(" && t !== ")");
   const straight = [["+", "-", "*", "/", "^"]];
   const list = [];
-  const add = (value, why) => list.push([value, why]);
+  const add = (value, why, path) => list.push([value, why, path]);
   const percents = c.meta.percents;
   if (percents.length) {
     add(compute(c.expression.replace(/\/100\)/g, ")").match(/\d+(?:\.\d+)?|[()+\-*/^!√]/g)), "persennya lupa dibagi 100");
   }
-  if (tokens.includes("(")) add(compute(flat), "kurungnya diabaikan");
+  if (tokens.includes("(")) add(compute(flat), "kurungnya diabaikan", pretty(flat.join(" ")));
   add(compute(tokens, { levels: straight }), "dihitung lurus dari kiri tanpa lihat urutan operasi");
   add(compute(tokens, { levels: [["*", "/"], ["+", "-"], ["^"]] }), "tambah/kurang didahulukan sebelum kali/bagi");
   if (tokens.includes("(")) add(compute(flat, { levels: straight }), "kurung dan urutan operasinya diabaikan");
@@ -59,7 +60,9 @@ function arithmeticSlips(c) {
   }
   const swap = { "+": "-", "-": "+", "*": "/", "/": "*" };
   tokens.forEach((t, i) => {
-    if (swap[t]) add(compute(tokens.map((u, j) => (j === i ? swap[t] : u))), `tanda ${pretty(t)} kebaca jadi ${pretty(swap[t])}`);
+    if (!swap[t]) return;
+    const changed = tokens.map((u, j) => (j === i ? swap[t] : u));
+    add(compute(changed), `tanda ${pretty(t)} kebaca jadi ${pretty(swap[t])}`, pretty(changed.join(" ")).replace(/\( /g, "(").replace(/ \)/g, ")"));
   });
   if (tokens.length > 4 && swap[tokens.at(-2)]) add(compute(tokens.slice(0, -2)), `bagian terakhir (${pretty(tokens.slice(-2).join(" "))}) kelewat`);
   return list;
@@ -128,25 +131,37 @@ function storySlips(c) {
   return [[last, "itu suku terakhir yang sudah ada di soal"], [m.step, `itu ${m.kind === "beda" ? "bedanya" : "rasionya"}, bukan suku berikutnya`], [m.kind === "beda" ? last + 2 * m.step : last * m.step * m.step, "loncat dua suku"]];
 }
 
-// Satu kalimat jujur tentang angka yang ditanyakan pengguna.
-export function explainValue(c, x) {
-  if (same(c.result, x)) return `${x} itu memang hasil yang benar.`;
+// Dari mana angka itu bisa muncul. kind: correct | intermediate | theory | slip | implicit | given | skipped | none.
+export function diagnose(c, x) {
+  if (same(c.result, x)) return { kind: "correct", text: `${x} itu memang hasil yang benar.` };
   const type = c.meta?.type;
-  const middle = c.orderedSteps.slice(0, -1).find((s) => s.op && s.ruleApplied !== "faktorisasi_prima" && s.value !== null && same(s.value, x));
-  if (middle) return `${x} memang muncul, tapi baru hasil di tengah jalan (${middle.description}), belum hasil akhirnya.`;
+  const bisa = (kind, why, path) => ({ kind, why, path, text: `${x} itu bisa nongol kalau ${why}, jadi keliru.` });
+  const at = c.orderedSteps.slice(0, -1).findIndex((s) => s.op && s.ruleApplied !== "faktorisasi_prima" && s.value !== null && same(s.value, x));
+  if (at >= 0) {
+    const step = c.orderedSteps[at];
+    return { kind: "intermediate", step, next: c.orderedSteps[at + 1], why: `berhenti di hasil antara (${step.description})`,
+      text: `${x} memang muncul, tapi baru hasil di tengah jalan (${step.description}), belum hasil akhirnya.` };
+  }
   if (type === "kpk" || type === "fpb") {
     const note = numberSlips(c, x);
-    if (note) return note;
+    if (note) return { kind: "theory", why: note.replace(/\.$/, ""), text: note };
   }
   const slips = type === "aritmatika" ? arithmeticSlips(c) : type === "aljabar" ? equationSlips(c)
     : ["mean", "median", "modus", "min", "max"].includes(type) ? statSlips(c)
     : type === "geometri" ? geometrySlips(c) : ["konversi", "diskon", "untung", "gerak", "bagirata", "satuan", "deret"].includes(type) ? storySlips(c) : [];
   const given = (c.rawExpression.replace(/(\d)\.(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
   const slip = slips.find(([value]) => same(value, x));
-  if (slip) return `${x} itu bisa nongol kalau ${slip[1]}, jadi keliru.`;
-  if (given.includes(x)) return `${x} itu angka yang ada di soalnya, bukan hasil hitungannya.`;
-  return `${x} tidak muncul di langkah mana pun kalau dihitung dengan benar.`;
+  if (slip) return bisa("slip", slip[1], slip[2] && `${slip[2]} = ${x}`);
+  const implicit = type === "aritmatika" && implicitAsSum(c.expression, c.rawExpression, x);
+  if (implicit) return bisa("implicit", implicit.why, implicit.path);
+  if (given.includes(x)) return { kind: "given", why: "angka dari soal dikira hasil akhir", text: `${x} itu angka yang ada di soalnya, bukan hasil hitungannya.` };
+  const skip = type === "aritmatika" && skipped(c.expression, x);
+  if (skip) return bisa("skipped", skip.why, skip.path);
+  return { kind: "none", text: `${x} tidak muncul di langkah mana pun kalau dihitung dengan benar.` };
 }
+
+// Satu kalimat jujur tentang angka yang ditanyakan pengguna.
+export const explainValue = (c, x) => diagnose(c, x).text;
 
 // Cek balik: dibuktikan dari arah sebaliknya. null kalau tidak ada cara ringkas.
 export function verify(c) {

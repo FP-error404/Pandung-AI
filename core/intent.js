@@ -96,7 +96,7 @@ export function resolveIntent(text, pack, focus, previousIntent) {
 // angka, atau kata yang memang ada di soalnya. Satu kata asing = topik lain, jangan dibajak.
 const words = (list) => new Set(list.trim().split(/\s+/));
 const FILLER = words("dong ya yah yaa sih deh bre bro bos boss lur nih tuh bang kak kakak pandung panda gan cuy coy min om nah eh oh ah ih hah wah waduh mohon lah lho loh kah tolong please plis hehe wkwk anjir woi woy oy btw");
-const GENERIC = words(`
+export const GENERIC = words(`
   kenapa kok mengapa gimana bagaimana cara langkah step by jelas jelasin jelaskan penjelasan urai rinci rincian dari mana darimana asal muncul dapat dapet
   bukan dulu duluan dahulu pertama kedua terakhir urut urutan prioritas didahulukan yakin bener benar betul beneran salah cek periksa verifikasi pastikan hitung ulang ulangi lagi masa serius percaya ragu
   maksud paham ngerti mengerti mudeng bingung gampang gampangnya simpel sederhana mudah singkat ribet intinya analogi contoh ibarat ibaratnya gitu begitu gini begini segitu segini
@@ -109,7 +109,7 @@ const GENERIC = words(`
 `);
 // Kata yang hanya berarti "jelaskan hitungannya"; di obrolan sains artinya minta detail Atlas.
 const DETAIL = "detail lengkap rinci panjang";
-const CATEGORY_WORDS = {
+export const CATEGORY_WORDS = {
   aljabar: "ruas pindah variabel persamaan kiri kanan tanda negatif positif seimbang dihilangkan", kpk_fpb: "faktor prima faktorisasi kelipatan persekutuan terbesar terkecil habis",
   statistik: "data tengah urut diurutkan frekuensi muncul banyak terbesar terkecil", geometri: "panjang lebar tinggi alas sisi jari diameter phi ubin setengah",
   konversi: "satuan ubah konversi patokan", persen: "diskon potongan harga bayar hemat modal jual beli untung rugi rupiah uang", soal_cerita: "harga satuan jarak kecepatan waktu orang anak teman buah barang",
@@ -117,7 +117,7 @@ const CATEGORY_WORDS = {
 };
 const SUFFIX = /(?:nya|kan|lah|kah|in|mu|ku|an|i)$/;
 const PREFIX = /^(?:di|nge|ng|meng|men|me|pen|per|ter|se)(?=[a-z]{3})/;
-function known(word, vocab) {
+export function known(word, vocab) {
   const forms = [word];
   for (let i = 0; i < forms.length && i < 12; i++) {
     for (const next of [forms[i].replace(SUFFIX, ""), forms[i].replace(PREFIX, "")]) if (next.length > 1 && !forms.includes(next)) forms.push(next);

@@ -49,6 +49,7 @@ import { getVoice } from "./voice.js";
 
 import { clarify } from "./clarify.js";
 import { buildLastMath, pretty } from "./trace.js";
+import { detectGuess, resolveDoubt, answerOffer, offerContext, OFFER } from "./misconception.js";
 import { toneState } from "./tone.js";
 
 const LANGUAGES = Object.freeze({
@@ -388,6 +389,7 @@ function answer(intent, input, pack, voice, mode) {
 const SKILLS = {
   math_help_request: "mintaSoal", self_banter: "guardReply", correction: "correctionReply",
   opinion_followup: "opinionReply", math_clarify: "Clarification Engine", math_followup: "Clarification Engine",
+  math_misconception: "Doubt Resolver", math_clarify_offer: "Doubt Resolver",
   mission: "createMission", missionctl: "decideMission",
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
@@ -395,7 +397,7 @@ const SKILLS = {
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { math_misconception: "Koreksi hitungan", math_clarify_offer: "Klarifikasi", math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const PENDING = "Sedang menghapus data…";
@@ -512,7 +514,7 @@ function updateLedger(input, intent, rule, result) {
 // Konteks aktif: hitungan, konsep, atau temuan kode terakhir. Obrolan ringan dan jawaban
 // "nggak tahu" tidak menghapusnya; ganti topik sungguhan (prank, opini, belajar, dst.) menghapus.
 const SOFT = new Set(["fallback", "unknown", "casual", "chatty", "smalltalk", "greeting", "thanks", "banter", "roasting", "identity", "self_banter", "correction", "tool", "item", "context", "vault", "recall", "brain", "slot"]);
-const MATH_TURNS = new Set(["math", "explain", "math_clarify", "math_followup"]);
+const MATH_TURNS = new Set(["math", "explain", "math_clarify", "math_followup", "math_misconception", OFFER]);
 const SOFT_LIMIT = 5;
 function findAnchor() {
   let skipped = 0;
@@ -538,8 +540,16 @@ function readClarification(input) {
     const numbers = [...(source.replace(/(\d)\.(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number), ...math.numbersInExpression, Number(math.result)];
     Object.assign(context, { category: math.kategoriSoal, source, numbers });
   }
-  const ask = detectClarify(input, context);
+  const ask = (math && ((memory.turns.at(-1)?.intent === OFFER && answerOffer(input)) || detectGuess(input, math))) || detectClarify(input, context);
   return ask && { ask, anchor, math, error: anchor.kind === "math" ? state.mathError : null };
+}
+
+// Tawaran konfirmasi hanya tepat setelah giliran hitungan, dan tidak diulang dua kali beruntun.
+const OFFERABLE = new Set([...LOOSE, "problem"]);
+function findOffer(input, tone) {
+  const last = memory.turns.at(-1)?.intent;
+  if (!MATH_TURNS.has(last) || last === OFFER || Date.now() - (state.lastMath?.timestamp ?? 0) >= 864e5) return null;
+  return offerContext(input, state.lastMath, tone);
 }
 
 function runTask(original, pack, mode) {
@@ -548,7 +558,7 @@ function runTask(original, pack, mode) {
   const cancelled = guardRule(original.toLowerCase()) === "KOREKSI" && pendingMission() ? decideMission(false) : null;
   const tone = mode === "jawa" ? "jawa" : mode === "sopan" ? (toneState.tone === "formal" ? "formal" : "sopan") : "santai";
   const found = classify(original, pack)[1] === "CRISIS" ? null : readClarification(original);
-  const follow = found && clarify(found.ask, found.anchor, found, tone);
+  const follow = found && (/^(doubt_resolve|offer_)/.test(found.ask.type) ? resolveDoubt(found.ask, found.math, tone) : clarify(found.ask, found.anchor, found, tone));
   if (follow) {
     // "jelaskan cara ngerjainnya" tetap tercatat sebagai penjelasan.
     if (follow.intent.startsWith("math_") && EXPLAIN.test(original)) follow.intent = "explain";
@@ -560,6 +570,11 @@ function runTask(original, pack, mode) {
     return { intent: follow.intent, text: note + follow.text, clarified: true, trace: { ...makeTrace(original, original, follow.intent, "CLARIFY", "Clarification Engine", mode, true, before), ...follow.info } };
   }
   const { input, pair: [intent, rule] } = understand(original, pack);
+  const offer = OFFERABLE.has(intent) && rule !== "CRISIS" && findOffer(original, tone);
+  if (offer) {
+    remember(original, offer.intent);
+    return { intent: offer.intent, text: offer.text, clarified: true, trace: { ...makeTrace(original, input, offer.intent, "CLARIFY_OFFER", "Doubt Resolver", mode, true, before), ...offer.info } };
+  }
   if (rule === "CRISIS") markSerious();
   if (intent !== "math") observe(input.toLowerCase().replace(/\W+/g, " "));
   if (intent === "tool" && detectTool(input).tool === "wipe") {

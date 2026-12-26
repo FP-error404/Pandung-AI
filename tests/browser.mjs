@@ -191,6 +191,12 @@ try {
 
   check((await say("5x5+2-1 berapa bre?")).includes("26") && (await say("Bukannya perkalian dulu ya?")).includes("5 × 5 = 25"), "klarifikasi hitungan di UI");
   check((await say("Berapa hasil 12 / 3 + 4?")).includes("= 8") && (await say("Kenapa bisa begitu?")).includes("4 + 4 = 8") && (await say("Jawaban kenapa bisa begitu? Kenapa jadi 8 bukan 3 bukan 4 atau 5?")).includes("12 ÷ 3 = 4"), "v675 skenario HP");
+  await say("5 (5 x 2 ) + (15 - 5) berapa?");
+  const koreksi = await say("Oh kirain hasilnya 25");
+  check(koreksi.includes("60") && koreksi.includes("5 × 5 = 25") && !koreksi.includes("Hehe iya"), "v676 koreksi tebakan di UI");
+  await page.locator(".message-bot").last().getByRole("button", { name: /Kok bisa/ }).click();
+  const panel = await page.locator(".message-bot").last().locator(".trace-box").innerText();
+  check(panel.includes("userGuess: 25") && panel.includes("expectedResult: 60") && panel.includes("suspectedSlipReason:"), "v676 panel Kok bisa");
 
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);

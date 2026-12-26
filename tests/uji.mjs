@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.5"'), "service worker cache v6.7.5");
+check(sw.includes('const CACHE = "pandung-v6.7.6"'), "service worker cache v6.7.6");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -745,6 +745,83 @@ for (const q of ["kenapa langit biru?", "gimana cara bikin website?", "lu gimana
 }
 await kosong(); say("2+2"); say("prank dong"); check(!say("kenapa bisa begitu?").trace[0].clarificationType, "v675 ganti topik memutus konteks");
 await kosong(); say("2+2"); say("gue pengen mati"); check(!say("kenapa?").trace[0].clarificationType, "v675 setelah krisis tidak membahas soal");
+await kosong();
+
+// v6.7.6 koreksi salah paham & keraguan
+const SALAH = "math_misconception";
+const ragu = async (soal, lanjut, hasil, ...wajib) => {
+  const out = await tanya(soal, lanjut), t = out.trace[0];
+  check(out.intent === SALAH && t.clarificationType === "doubt_resolve" && t.expectedResult !== undefined && out.text.includes(hasil) && wajib.every((w) => out.text.includes(w)) && !/Hehe iya|undefined|NaN|\[object/.test(out.text), `v676 ${soal} / ${lanjut}: ${out.intent} ${out.text}`);
+  return out;
+};
+const HP = "5 (5 x 2 ) + (15 - 5) berapa?";
+for (const q of ["Oh kirain hasilnya 25", "Oh kirain 25"]) {
+  v = await ragu(HP, q, "60", "5 × 5 = 25", "5 + (5 × 2) + (15 - 5) = 25", "4. 50 + 10 = 60");
+  check(v.trace[0].userGuess === "25" && v.trace[0].expectedResult === "60" && v.trace[0].suspectedSlipReason?.includes("kelewat"), `v676 panel: ${JSON.stringify(v.trace[0])}`);
+}
+await kosong(); auto(HP); auto("Kenapa hasilnya jadi 60?"); v = auto("Oh kirain hasilnya 25");
+check(v.intent === SALAH && v.text.includes("60") && !v.text.includes("Hehe iya"), `v676 skenario HP auto: ${v.text}`);
+tone.resetTone();
+// Semua pola keraguan.
+for (const q of ["kirain 4", "oh kirain 4", "gue kira 4", "kukira hasilnya 4", "berarti 4?", "jadi 4?", "salah gak kalau 4?", "maksud gua 4", "kok bukan 4?", "bukannya 4?", "bukan 4?", "harusnya 4", "hasilnya 4 kan?", "4?", "kalau 4 salah gak?", "tak kira 4"]) {
+  await ragu("12 / 3 + 4?", q, "8", "12 ÷ 3", "belum ditambah 4");
+}
+// Lintas kategori.
+for (const [soal, lanjut, hasil, ...wajib] of [
+  ["2x + 5 = 15", "berarti 10?", "x = 5", "hasil antara"],
+  ["2x + 5 = 15", "maksud gua 7,5", "x = 5", "lupa dipindahkan"],
+  ["kpk 12 dan 18", "jadi 6?", "36", "FPB"],
+  ["kpk 12 dan 18", "jadi kpk 12 dan 18 itu 72?", "36", "bukan yang paling kecil"],
+  ["fpb 24 dan 36", "salah gak kalau 72?", "12", "KPK"],
+  ["rata-rata 10, 20, 30, 40", "kirain 100", "25", "100 ÷ 4 = 25"],
+  ["median 9, 1, 5, 7", "kok bukan 3?", "6", "belum diurutkan"],
+  ["modus 2, 3, 3, 5", "jadi 5?", "3", "3 (2×)"],
+  ["luas persegi panjang 10x5", "bukannya 30?", "50", "keliling"],
+  ["luas segitiga 8 dan 5", "kirain 40", "20", "lupa dikali ½"],
+  ["90 menit ke jam", "harusnya 5400", "1.5", "kebalik"],
+  ["3 buku 15rb, 5 buku berapa?", "oh kirain 5rb", "25.000", "hasil antara"],
+  ["harga 150rb diskon 20%", "berarti bayarnya 30rb?", "120.000", "Potongan"],
+  ["60 km/jam selama 2 jam, jaraknya?", "kirain 30 km", "120", "dibagi"],
+  ["2, 4, 6, 8, ...", "jadi 12?", "10", "dua suku"],
+  ["2 + 3 x 4", "kirain 20", "14", "kiri"],
+  ["(2 + 3) x 4", "kirain 14", "20", "kurung"],
+  ["20 - 8 - 2", "jadi 14?", "10"],
+  ["akar 16 + 2", "kirain 4", "6", "belum ditambah 2"],
+  ["20% dari 50 + 5", "kirain 10", "15", "belum ditambah 5"]
+]) await ragu(soal, lanjut, hasil, ...wajib);
+// Angka acak: penjelasan dibangun dari AST, bukan dari satu soal.
+for (const [a, b, c, d] of [[7, 3, 20, 4], [9, 4, 31, 6], [11, 6, 50, 8]]) {
+  await ragu(`${a} (${a} x ${b}) + (${c} - ${d})`, `kirain ${a * a}`, String(a * a * b + c - d), `${a} × ${a} = ${a * a}`, "kelewat");
+  await ragu(`${a * b} / ${b} + ${c}`, `kirain ${a}`, String(a + c), `belum ditambah ${c}`);
+}
+v = await ragu("12 / 3 + 4", "kirain 999", "8", "nggak");
+check(v.trace[0].suspectedSlipReason === null, `v676 tidak mengarang alasan: ${v.trace[0].suspectedSlipReason}`);
+for (const q of ["jadi 8?", "berarti 8 ya?", "kirain 8", "jadi 8 bukan 4?", "berarti bukan 4?"]) {
+  v = await ragu("12 / 3 + 4", q, "8"); check(v.trace[0].suspectedSlipReason === null && !/bukan 8|tetap 8, bukan/i.test(v.text), `v676 konfirmasi ${q}: ${v.text}`);
+}
+await kosong(); say("12 / 3 + 4"); v = say("kirain 4"); const lagi = say("kirain 4"); check(v.text !== lagi.text, "v676 anti-ulang");
+check(say("terus dikali 2").text.includes("= 16"), "v676 angka tetap segar");
+await kosong(); say("2x + 5 = 15"); say("wkwk"); v = say("kirain 10"); check(v.intent === SALAH, `v676 setelah obrolan ringan: ${v.intent}`);
+await kosong(); say("12 / 3 + 4"); await muatUlang(); v = say("kirain 4"); check(v.intent === SALAH && v.text.includes("belum ditambah 4"), `v676 reload: ${v.text}`);
+for (const mode of ["badung", "gaul", "sopan", "jawa"]) {
+  await kosong(); say("12 / 3 + 4", mode); v = say("kirain 4", mode);
+  check(v.intent === SALAH && v.text.includes("8") && v.text.includes("belum ditambah 4"), `v676 gaya ${mode}: ${v.text}`);
+  if (mode === "sopan") check(!/\b(bre|gue|lu|gak|nongol|kelewat)\b/i.test(v.text), `v676 sopan tanpa slang: ${v.text}`);
+}
+// Di luar pola: konfirmasi dulu.
+for (const q of ["kirain lebih gede", "berarti salah dong", "kirain gampang"]) {
+  await kosong(); say("12 / 3 + 4"); v = say(q);
+  check(v.intent === "math_clarify_offer" && v.text.includes("12 ÷ 3 + 4 = 8"), `v676 tawaran ${q}: ${v.intent} ${v.text}`);
+  v = say("iya"); check(v.intent === "math_clarify" && v.text.includes("4 + 4 = 8"), `v676 tawaran dijawab iya: ${v.text}`);
+}
+await kosong(); say("12 / 3 + 4"); say("kirain lebih gede"); v = say("bukan"); check(v.intent === "math_clarify" && !v.text.includes("4 + 4"), `v676 tawaran ditolak: ${v.text}`);
+await kosong(); say("12 / 3 + 4"); say("kirain lebih gede"); v = say("kirain 4"); check(v.intent === SALAH, `v676 tebakan setelah tawaran: ${v.intent}`);
+for (const q of ["kirain hari ini libur", "jadi gimana kabarnya?", "maksud gua 5 orang berangkat besok", "jadi 3 kali lipat", "hasil 5 kali 6", "kpk 9 dan 15", "5 x 7", "wkwk", "makasih bre", "lu gimana?", "udah dulu ya", "kenapa langit biru?"]) {
+  await kosong(); say("12 / 3 + 4"); v = say(q); check(v.intent !== SALAH && v.intent !== "math_clarify_offer", `v676 tidak dibajak: ${q} -> ${v.intent} ${v.text}`);
+}
+await kosong(); check(say("kirain 25").intent !== SALAH, "v676 tanpa konteks");
+await kosong(); say("2+2"); say("prank dong"); check(say("kirain 5").intent !== SALAH, "v676 ganti topik memutus konteks");
+await kosong(); say("2+2"); say("gue pengen mati"); check(say("kirain 5").intent !== SALAH, "v676 setelah krisis tidak membahas soal");
 await kosong();
 
 console.log(`${fail} gagal`);

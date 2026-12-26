@@ -4,7 +4,7 @@ import { calculateMath } from "../skills/math.js";
 import { snapshotAtlas } from "../skills/knowledge.js";
 import { getConcepts } from "./knowledge.js";
 import { buildLastMath, pretty } from "./trace.js";
-import { explainValue, verify, simple, analogy } from "./reasons.js";
+import { explainValue, diagnose, verify, simple, analogy } from "./reasons.js";
 
 const VOICES = {
   santai: {
@@ -78,19 +78,19 @@ const restyle = (text, map) => text.replace(new RegExp(`\\b(${Object.keys(map).j
   const out = map[w.toLowerCase()];
   return w[0] === w[0].toUpperCase() ? out[0].toUpperCase() + out.slice(1) : out;
 });
-const styled = (text, tone) => restyle(text, tone === "santai" ? CASUAL : tone === "jawa" ? { tidak: "ora", gak: "ora" } : STANDARD);
+export const styled = (text, tone) => restyle(text, tone === "santai" ? CASUAL : tone === "jawa" ? { tidak: "ora", gak: "ora" } : STANDARD);
 
 // Angka besar diberi pemisah ribuan; desimal lalu ditulis pakai koma supaya tidak rancu.
-function readable(text, source) {
+export function readable(text, source) {
   if (!/(?<![\d.,])\d{5,}/.test(`${text} ${source}`)) return text;
   return text.replace(/(?<![\d.,])(\d+)\.(\d+)(?![\d.])/g, (m, a, b) => (b.length === 3 && a !== "0" ? m : `${a},${b}`))
     .replace(/(?<![\d.,])\d{4,}/g, (n) => Number(n).toLocaleString("id-ID"));
 }
 
-const title = (c) => c.meta?.type === "aritmatika"
+export const title = (c) => (c.meta?.type === "aritmatika"
   ? pretty(c.expression.replace(/\((\d+(?:\.\d+)?)\/100\)\*/g, "$1% × "))
-  : c.meta?.type === "konversi" ? `${c.meta.n} ${c.meta.from} ke ${c.meta.to}` : c.expression;
-const answerOf = (c) => (c.meta?.type === "aljabar" ? `${c.meta.v} = ${c.result}` : c.formattedResult);
+  : c.meta?.type === "konversi" ? `${c.meta.n} ${c.meta.from} ke ${c.meta.to}` : c.expression).replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+export const answerOf = (c) => (c.meta?.type === "aljabar" ? `${c.meta.v} = ${c.result}` : c.formattedResult);
 const firstOpOf = (c) => {
   const first = c.orderedSteps[0];
   if (first.ruleApplied === "kurung") return "kurung";
@@ -102,7 +102,7 @@ const named = (c) => {
   return op === "kiri_ke_kanan" ? `kiri ke kanan (${first.op})` : first.ruleApplied === "persen" ? "ubah persen ke desimal" : op;
 };
 const NOTE = { kurung: " (dalam kurung)", persen: " (persennya diubah dulu)" };
-const listed = (c) => {
+export const listed = (c) => {
   const lines = c.orderedSteps.map((s) => `${s.description}${NOTE[s.ruleApplied] ?? ""}`);
   return lines.length > 1 ? lines.map((line, i) => `${i + 1}. ${line}`).join("\n") : lines[0];
 };
@@ -159,11 +159,13 @@ function mathReply(ask, c, tone) {
     parts = [opening(c, tone), ask.how && "Langkahnya:", listed(c), end()];
   }
   const rest = parts.filter(Boolean).join("\n");
+  const found = numbers.length ? diagnose(c, numbers[0]) : null;
   return {
     text: readable(styled(rest, tone), steps.map((s) => s.description).join(" ")),
     info: {
       userClaim: claim ?? (numbers.length ? numbers.join(", ") : null), actualFirstOp: firstOpOf(c), referencedContext: "lastMath",
-      mathCategory: c.kategoriSoal, precedenceUsed: c.precedenceUsed.join(" → "), stepsCount: steps.length, result: c.formattedResult
+      mathCategory: c.kategoriSoal, precedenceUsed: c.precedenceUsed.join(" → "), stepsCount: steps.length, result: c.formattedResult,
+      ...(found && { userGuess: numbers.join(", "), expectedResult: c.formattedResult, suspectedSlipReason: found.why ?? null })
     }
   };
 }

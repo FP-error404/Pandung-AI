@@ -202,6 +202,14 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.7.6 — Misconception Correction & Doubt Resolver
+
+- Tebakan setelah hitungan ("kirain 25", "berarti 4?", "kok bukan 6?") tidak lagi diiyakan: hasil benar ditegaskan, kemungkinan sumber salahnya dijelaskan, lalu langkah yang benar (`core/misconception.js`).
+- `core/slips.js` menganalisis pohon ekspresi: hasil antara, bagian yang kelewat, dan "5(…)" yang kebaca ditambah. Kategori lain memakai langkah dan variasi salah hitung dari `core/reasons.js`.
+- Kalimat di luar pola yang masih soal jawaban tadi ditawari konfirmasi dulu.
+- "🧠 Kok bisa?" menampilkan `userGuess`, `expectedResult`, `suspectedSlipReason`, `clarificationType`.
+- Batasan: dugaan sumber salah hanya kemungkinan; kalau tidak ada jalur yang cocok, Pandung bilang tidak tahu. Angka yang ditulis dengan kata belum dikenali.
+
 ## v6.7.5 — Klarifikasi Generik & Perlindungan Konteks
 
 - Pertanyaan lanjutan dikenali dari kosakatanya (bukan daftar kalimat): kenapa, kok bukan X, X dulu?, dari mana X, yakin?, gampangnya, analogi.
