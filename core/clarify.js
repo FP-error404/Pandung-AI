@@ -172,8 +172,9 @@ function mathReply(ask, c, tone) {
 
 function knowledgeReply(type, concept, tone) {
   const { simple: easy, detailed } = concept.explanation;
-  const examples = [concept.analogy, ...concept.facts].filter(Boolean);
-  const body = type === "example" ? pick(examples, `clarify:example:${concept.id}`)
+  // Analogi diminta = analogi dijawab. Kalau konsepnya belum punya, bilang terus terang.
+  const analogyText = concept.analogy ? `ibaratnya ${concept.analogy}. ${easy}` : `analoginya belum ada di Atlas. Versi gampangnya: ${easy}`;
+  const body = type === "example" ? analogyText
     : type === "simple" ? easy
     : type === "steps" || type === "where" ? `${detailed} ${concept.facts[0]}`
     : `${concept.facts[0]} ${easy}`;

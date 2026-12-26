@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.6"'), "service worker cache v6.7.6");
+check(sw.includes('const CACHE = "pandung-v6.7.7"'), "service worker cache v6.7.7");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");

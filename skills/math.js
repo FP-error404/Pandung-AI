@@ -48,6 +48,7 @@ function prepare(input) {
     .replace(/\b(berapa hasil dari|hasil dari|berapa hasil|kalkulasi|pandung|bro|lur|gue|gua|deh|pengeluaran)\b/g, " ")
     .replace(/\s+/g, " ").replace(/^[\s,:]+/, "").trim();
 }
+const COMMAND = /^(?:(?:tolong|coba|bantu|bisa|mohon|pandung)\s+)*(?:selesaikan(?:lah)?|selesaiin|pecahkan|hitunglah|hitungkan|hitung|kerjakan|jawab(?:lah)?|carilah|carikan|cari|tentukan(?:lah)?|berapakah)\b\s*(?:(?:persamaan|soal|nilai(?!\s*(?:terkecil|terbesar|terendah|tertinggi))|berikut|ini|dari)\b\s*)*:?\s*/;
 const HOW = "(?:cara|langkah(?:-langkah)?)(?:\\s*(?:nge(?:rjain|rjakan|hitung)|ngitung|menghitung|hitung|kerjain|nyari|cari)(?:in)?)?(?:nya)?";
 const ASK_BEFORE = new RegExp(`^(?:(?:terus|trus|lalu|gimana|bagaimana|jelasin|jelaskan|ajarin|kasih)\\s+)*${HOW}(?:\\s+(?:dari|soal))?(?=\\s|$)`);
 const ASK_AFTER = new RegExp(`[,\\s]+(?:(?:gimana|bagaimana|sama|beserta|pakai)\\s+)?${HOW}[\\s?.!]*$`);
@@ -179,7 +180,10 @@ function geometry(s) {
   const [, what, shape, tail] = m, list = numbers(decimal(tail));
   const named = (key) => decimal(tail).match(re(`${key}\\D{0,6}?N`))?.[1];
   const need = (count) => { if (list.length !== count) throw new Error(`${what} ${shape} butuh ${count} angka. Tulis ukurannya lebih jelas.`); return list; };
-  const done = (formula, v, dims = list) => out(`${what} ${shape}`, round(v), [`${formula} = ${round(v)}`], String(round(v)), "-", { type: "geometri", what, shape, dims, formula });
+  // Satuan ikut ditampilkan kalau soalnya menyebut tepat satu satuan panjang.
+  const units = new Set([...tail.matchAll(/(?<=\d\s*)(mm|cm|km|meter|m)\b/g)].map((u) => (u[1] === "meter" ? "m" : u[1])));
+  const unit = units.size === 1 ? `${[...units][0]}${what === "luas" ? "²" : what === "volume" ? "³" : ""}` : "";
+  const done = (formula, v, dims = list) => out(`${what} ${shape}`, round(v), [`${formula} = ${round(v)}`], unit ? `${round(v)} ${unit}` : String(round(v)), "-", { type: "geometri", what, shape, dims, formula });
   const key = `${what} ${shape}`;
   if (key === "luas persegi" || key === "keliling persegi" || key === "volume kubus") {
     const [a] = need(1);
@@ -206,6 +210,7 @@ function geometry(s) {
 
 function equation(s) {
   const text = decimal(s).replace(/[,;]?\s*[xyn]\s*=\s*\?+\s*$/, "")
+    .replace(/[,;.]?\s*(?:(?:maka|jadi)\s+)?(?:(?:berapa(?:kah)?)\s+(?:nilai\s+)?[xyn]|(?:nilai\s+)?[xyn]\s+(?:itu\s+)?(?:berapa|adalah))[\s?.]*$/, "")
     .replace(/^(?:(?:jika|kalau|cari|tentukan|berapa|nilai|[xyn] (?:dari|jika|kalau))\s+)+/, "").replace(/[\s?.]+$/, "");
   const vars = new Set(text.match(/[xyn]/g));
   if (vars.size !== 1 || !/^[^=]*[^=\s][^=]*=\s*[^=]*[^=\s][^=]*$/.test(text) || !/^[\d\s.+\-*/^()=xyn]+$/.test(text) || !/\d/.test(text)) return null;
@@ -305,7 +310,7 @@ function arithmetic(s) {
 const SOLVERS = [statistics, theory, geometry, sequence, conversion, story, equation, arithmetic];
 
 function solve(input) {
-  const text = times(prepare(input).replace(ASK_BEFORE, "").replace(ASK_AFTER, "").trim());
+  const text = times(prepare(input).replace(COMMAND, "").replace(ASK_BEFORE, "").replace(ASK_AFTER, "").trim());
   for (const solver of SOLVERS) {
     const found = solver(text);
     if (found) return found;

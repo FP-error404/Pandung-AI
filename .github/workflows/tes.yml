@@ -9,5 +9,6 @@ jobs:
         with:
           node-version: 22
       - run: node tests/uji.mjs
+      - run: node tests/benchmark.mjs
       - run: npm i --no-save playwright@1.55.0 && npx playwright install --with-deps chromium
       - run: node tests/browser.mjs

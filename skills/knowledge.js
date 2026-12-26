@@ -26,13 +26,19 @@ export function findTopic(input) {
 }
 
 // ---- Knowledge Atlas ----
-const SYN = { knp: "kenapa", knpa: "kenapa", knapa: "kenapa", napa: "kenapa", mengapa: "kenapa", kok: "kenapa", gmn: "gimana", bagaimana: "gimana", aer: "air", lautan: "laut", mendidih: "didih", ngambang: "mengapung", tanaman: "tumbuhan" };
-const CUES = new Set(["kenapa", "apa", "apaan", "gimana", "jelasin", "jelaskan", "proses", "pengertian"]);
-const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba banget bro".split(" ")]);
+const SYN = { knp: "kenapa", knpa: "kenapa", knapa: "kenapa", napa: "kenapa", mengapa: "kenapa", kok: "kenapa", gmn: "gimana", bagaimana: "gimana", aer: "air", lautan: "laut", mendidih: "didih", ngambang: "mengapung", terapung: "mengapung", tanaman: "tumbuhan", guntur: "petir", geledek: "petir", halilintar: "petir", gledek: "petir", bianglala: "pelangi" };
+const CUES = new Set(["kenapa", "apa", "apaan", "gimana", "jelasin", "jelaskan", "proses", "pengertian", "penyebab", "sebab", "alasan", "terangkan", "terangin"]);
+const STOP = new Set([...CUES, ..."terbentuk muncul sih dong deh ya bre lur nih itu bisa yang warna berwarna rasanya terjadi ada dan di saat c derajat celsius lengkap lengkapnya detail singkat aja tolong coba banget bro menyebabkan penyebab disebabkan sebab membuat bikin asal mula alasan alasannya terjadinya munculnya sama dan sebenarnya sebenernya kenapasih jadi menyambar nyambar terangkan terangin".split(" ")]);
 // Kata sah yang mirip istilah pack; jangan dianggap typo.
 const REAL = new Set(["hutan", "hujat", "lagi", "laun"]);
 
-const words = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/([aiueo])\1+\b/g, "$1").split(" ").filter(Boolean).map((w) => SYN[w] ?? w);
+const words = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/([aiueo])\1+\b/g, "$1").split(" ").filter(Boolean).map((w) => SYN[w] ?? w).map(root);
+// "warnanya", "terjadinya", "petirnya": akhiran -nya tidak mengubah topik.
+function root(w) {
+  if (w.length < 6 || !w.endsWith("nya")) return w;
+  const base = w.slice(0, -3);
+  return SYN[base] ?? base;
+}
 const content = (list) => [...new Set(list.filter((w) => !STOP.has(w)))];
 
 function distance(a, b) {
@@ -57,9 +63,11 @@ function index() {
 
 function search(all) {
   const { docs, df, weight } = index();
-  const query = content(all).map((t) => (df.has(t) || REAL.has(t) || t.length < 4) ? t
+  let query = content(all).map((t) => (df.has(t) || REAL.has(t) || t.length < 4) ? t
     : [...df.keys()].find((v) => v[0] === t[0] && distance(t, v) <= (t.length >= 8 ? 2 : 1)) ?? t);
   if (!query.length) return null;
+  // "penyebab petir dan guntur" jadi satu kata "petir" setelah sinonim.
+  query = [...new Set(query)];
   const sum = (list) => list.reduce((n, t) => n + weight(t), 0);
   let best = null;
   for (const { concept, aliases } of docs) {

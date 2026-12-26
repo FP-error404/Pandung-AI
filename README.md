@@ -202,6 +202,17 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
 
+## v6.7.7 — Bahasa Lebih Luwes & Jawaban Jujur
+
+- Atlas mengenali variasi kalimat (penyebab, apa yang bikin, sinonim guntur/halilintar, akhiran -nya).
+- Permintaan analogi selalu dijawab dengan analogi, tidak lagi acak dengan fakta.
+- Soal dengan kalimat perintah ("selesaikan", "pecahkan", "berapa x?") terbaca; satuan geometri ditampilkan.
+- Ingatan bisa ditanya dengan bahasa sehari-hari ("apa nama project gue?").
+- `skills/realtime.js`: harga, skor, cuaca, jabatan, dan berita dijawab jujur "tidak tersedia offline"; jam/tanggal dari perangkat.
+- "lanjut" setelah hitungan menyebut hitungan terakhirnya.
+- `node tests/benchmark.mjs`: 39 kasus tetap, ikut jalan di CI.
+- Batasan: tetap berbasis pola. Kalimat di luar pola masih bisa meleset.
+
 ## v6.7.6 — Misconception Correction & Doubt Resolver
 
 - Tebakan setelah hitungan ("kirain 25", "berarti 4?", "kok bukan 6?") tidak lagi diiyakan: hasil benar ditegaskan, kemungkinan sumber salahnya dijelaskan, lalu langkah yang benar (`core/misconception.js`).

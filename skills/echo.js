@@ -39,7 +39,7 @@ export function seedConvo(text) {
 export function route(input, intent) {
   const t = plain(input);
   // Perintah dan hitungan yang jelas tidak boleh ditimpa obrolan bebas.
-  if (["math", "coding", "tool", "item", "vault", "brain", "mission", "missionctl", "explain", "knowledge", "math_help_request", "prank", "recall"].includes(intent)) return null;
+  if (["math", "coding", "tool", "item", "vault", "brain", "mission", "missionctl", "explain", "knowledge", "math_help_request", "prank", "recall", "realtime"].includes(intent)) return null;
   const guarded = guardRule(t);
   if (guarded) return guarded;
   if (/^(lempar dadu|roll|undi nasib)$/.test(t)) return "DADU";

@@ -14,6 +14,7 @@ import { findAtlas, findTopic } from "../skills/knowledge.js";
 import { detectOpinion } from "../skills/opinion.js";
 import { isPrankNgerjain, isMathHelp } from "../skills/guard.js";
 import { detectVault } from "./profile-memory.js";
+import { detectRealtime } from "../skills/realtime.js";
 
 const PRANK = /\b(prank|ngeprank|jailin|usil|tipuan lucu|fake error)\b/i;
 const CODE_ACTION = /\b(cek|periksa|priksa|debug|debugging|review|perbaiki|benerin|analisis)\b/i;
@@ -43,6 +44,9 @@ const DEV = /\b(godot|unity|gdscript|roblox|bantu(?:in)? debug|debugging|(?:biki
 const WORKSHOP = /\b(bikin(in)?|buat(in)?|contoh|buka)\b.*\b(workshop|editor|playground|tombol neon|counter|kartu)\b/i;
 const LEARN = /\b((mau|pengen|ingin) belajar|belajar .*dari nol|ajarin|ajari|kuis|latihan|buka academy)\b/i;
 
+const FACT_QUESTION = /^(?:(?:tolong|coba)\s+)?(?:apa(?:kah)?(?!\s+(?:kabar|aja|saja|lagi|ya|sih|dong|iya)\b)|siapa(?:kah)?|kapan(?:kah)?|di ?mana(?:kah)?|berapa(?:kah)?|sebutkan|sebutin|ceritakan tentang)\s+\S+(?:\s+\S+)+/i;
+const PERSONAL = /\b(lu|lo|kamu|anda|kowe|gue|gua|gw|aku|saya|pandung|tebak|seru|unik|namaku|namamu|punyaku|punyamu|projectku|proyekku)\b/i;
+
 export function resolveIntent(text, pack, focus, previousIntent) {
   const payload = hasCodePayload(text);
   const cleanText = payload ? text.replace(CODE_STRING, "\"\"") : text;
@@ -64,6 +68,7 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (!payload && findTopic(text)) return ["knowledge", "FACTS"];
   if (!payload && detectVault(text)) return ["vault", "perintah Memory Vault"];
   if (RECALL.test(text)) return ["recall", "RECALL"];
+  if (!payload && !PRANK.test(text) && detectRealtime(text)) return ["realtime", "REALTIME"];
   if (payload && (CODE_ACTION.test(text) || !PRANK.test(text))) return ["coding", "hasCodePayload"];
   if (PRANK.test(text) || isPrankNgerjain(text)) return ["prank", "PRANK"];
   if (ROAST.test(text)) return ["roasting", "ROAST"];
@@ -81,6 +86,8 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (detectBanter(text, pack, previousIntent)) return ["banter", "detectBanter"];
   if (CODE_TOPIC.test(text) && (CODE_ACTION.test(text) || PROBLEM.test(text) || ASK.test(text))) return ["codeask", "CODE_TOPIC"];
   if (PROBLEM.test(text)) return ["problem", "PROBLEM"];
+  // Pertanyaan fakta di luar Atlas dijawab "belum tahu", bukan dipancing jadi obrolan.
+  if (!payload && !chatty && !smalltalk && (!casual || casual === "sambung") && FACT_QUESTION.test(text) && !PERSONAL.test(text)) return ["unknown", "pertanyaan fakta"];
   if (casual && casual !== "sambung" && (!smalltalk || casual === "agree")) return ["casual", `casual:${casual}`];
   // Smalltalk bermakna tetap menang; tawa satu kata sengaja masuk lapisan chatty.
   if (smalltalk && chatty !== "laugh") return ["smalltalk", `smalltalk:${smalltalk}`];
@@ -99,7 +106,7 @@ const FILLER = words("dong ya yah yaa sih deh bre bro bos boss lur nih tuh bang 
 export const GENERIC = words(`
   kenapa kok mengapa gimana bagaimana cara langkah step by jelas jelasin jelaskan penjelasan urai rinci rincian dari mana darimana asal muncul dapat dapet
   bukan dulu duluan dahulu pertama kedua terakhir urut urutan prioritas didahulukan yakin bener benar betul beneran salah cek periksa verifikasi pastikan hitung ulang ulangi lagi masa serius percaya ragu
-  maksud paham ngerti mengerti mudeng bingung gampang gampangnya simpel sederhana mudah singkat ribet intinya analogi contoh ibarat ibaratnya gitu begitu gini begini segitu segini
+  perumpamaan umpama umpamanya ilustrasi permisalan misalnya maksud paham ngerti mengerti mudeng bingung gampang gampangnya simpel sederhana mudah singkat ribet intinya analogi contoh ibarat ibaratnya gitu begitu gini begini segitu segini
   bisa jadi hasil jawab jawaban angka nomor itu ini tadi yang yg apa aja saja gak ga nggak enggak tidak kan harus mesti atau dan kalau berarti lebih masih udah sudah belum banget
   aku gue gua saya lu lo kamu anda kowe mau pengen minta kasih bantu coba pun juga terus lalu habis setelah sebelum karena soalnya soal hitungan perhitungan itungan rumus pakai pake dipakai digunakan proses
   seperti kayak oke ok sip tapi ngitung itung kerja kerjain ngerjain dikerjain dikerjakan nyari cari ketemu boleh perlu butuh sama dengan di ke buat untuk pas waktu mulai awal akhir per tiap setiap semua
@@ -185,7 +192,7 @@ export function detectClarify(input, context) {
   const doubting = has(/^(yakin|beneran|cek|periksa|verifikasi|pastikan|serius|ragu|ulang|percaya|pasti|bukti)/) || (has(/^beda/) && has(/^(hasil|jawab|hitung|punya)/)) || /^(?:emang )?(?:masa|bener|benar|betul)\b|\bmasa (?:sih|iya|gitu)?$|^masa$/.test(joined)
     || (has(/^salah/) && (/[?]/.test(input) || has(/^(gak|ga|nggak|tidak|hasil|jawab|kayaknya|hitung)/) || /\bsalah (?:nih|kali|deh|kan)\b/i.test(input)))
     || (has(/^(bener|benar|betul)/) && (/[?]/.test(input) || has(/^(gak|ga|nggak|emang)/)));
-  const example = has(/^(analogi|contoh|ibarat|gambaran)/);
+  const example = has(/^(analogi|contoh|ibarat|gambaran|perumpamaan|umpama|ilustrasi|permisalan|misal)/);
   const plain = has(/^(paham|ngerti|mengerti|mudeng|bingung|gampang|simpel|sederhana|mudah|singkat|ribet|intinya|bocil)/) || has(/^maksud/);
   const order = has(/^(dulu|duluan|dahulu|pertama|urut|prioritas|didahulukan)/);
   const where = /\bdari mana\b|\bdarimana\b/.test(joined) || has(/^(asal|muncul)/);

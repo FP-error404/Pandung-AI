@@ -49,6 +49,7 @@ import { getVoice } from "./voice.js";
 
 import { clarify } from "./clarify.js";
 import { buildLastMath, pretty } from "./trace.js";
+import { detectRealtime, realtimeReply } from "../skills/realtime.js";
 import { detectGuess, resolveDoubt, answerOffer, offerContext, OFFER } from "./misconception.js";
 import { toneState } from "./tone.js";
 
@@ -281,6 +282,8 @@ function answer(intent, input, pack, voice, mode) {
       const last = state.lastMath;
       return { text: last ? `Langkahnya:\n${last.steps.join("\n") || last.expression}\nHasil akhir: ${last.formattedResult}` : "Belum ada hitungan yang bisa gue jelasin. Kirim soalnya dulu." };
     }
+    case "realtime":
+      return { text: realtimeReply(detectRealtime(input), mode) };
     case "vault":
 {
       const command = detectVault(input);
@@ -334,6 +337,11 @@ function answer(intent, input, pack, voice, mode) {
       return { text: `${voice.recall}\n“${quote}”${found}` };
     }
     case "followup": {
+      const last = state.lastMath;
+      if (memory.focus.intent === "math" && last && /\b(lanjut|lanjutin|terus|trus)\b/i.test(input)) {
+        const shown = last.meta?.type === "aljabar" ? `${last.expression}, ${last.meta.v} = ${last.result}` : `${pretty(last.normalizedExpression)} = ${last.formattedResult}`;
+        return { text: `${voice.ack} Hitungan terakhir: ${shown}. Mau langkahnya (ketik "caranya?") atau kirim soal baru?` };
+      }
       const text = followUp(pack, voice);
       // Kalau lanjutannya masih minta kode atau pesan error, tunggu jawabannya.
       const ask = text.endsWith(voice.needError) ? "error" : text.endsWith(voice.needCode) ? "code" : undefined;
@@ -389,7 +397,7 @@ function answer(intent, input, pack, voice, mode) {
 const SKILLS = {
   math_help_request: "mintaSoal", self_banter: "guardReply", correction: "correctionReply",
   opinion_followup: "opinionReply", math_clarify: "Clarification Engine", math_followup: "Clarification Engine",
-  math_misconception: "Doubt Resolver", math_clarify_offer: "Doubt Resolver",
+  math_misconception: "Doubt Resolver", math_clarify_offer: "Doubt Resolver", realtime: "Honest Fallback",
   mission: "createMission", missionctl: "decideMission",
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
@@ -397,7 +405,7 @@ const SKILLS = {
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { math_misconception: "Koreksi hitungan", math_clarify_offer: "Klarifikasi", math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { realtime: "Info real-time", math_misconception: "Koreksi hitungan", math_clarify_offer: "Klarifikasi", math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const PENDING = "Sedang menghapus data…";
@@ -513,7 +521,7 @@ function updateLedger(input, intent, rule, result) {
 
 // Konteks aktif: hitungan, konsep, atau temuan kode terakhir. Obrolan ringan dan jawaban
 // "nggak tahu" tidak menghapusnya; ganti topik sungguhan (prank, opini, belajar, dst.) menghapus.
-const SOFT = new Set(["fallback", "unknown", "casual", "chatty", "smalltalk", "greeting", "thanks", "banter", "roasting", "identity", "self_banter", "correction", "tool", "item", "context", "vault", "recall", "brain", "slot"]);
+const SOFT = new Set(["fallback", "unknown", "casual", "chatty", "smalltalk", "greeting", "thanks", "banter", "roasting", "identity", "self_banter", "correction", "tool", "item", "context", "vault", "recall", "brain", "slot", "realtime"]);
 const MATH_TURNS = new Set(["math", "explain", "math_clarify", "math_followup", "math_misconception", OFFER]);
 const SOFT_LIMIT = 5;
 function findAnchor() {
@@ -621,6 +629,9 @@ function splitAnd(part, pack) {
   const pieces = part.split(AND);
   if (pieces.length < 2 || ["note", "tasks"].includes(detectTool(part)?.tool)) return [part];
   const intents = pieces.map((p) => classify(p, pack)[0]);
+  // "petir dan guntur" itu satu topik Atlas, bukan dua pertanyaan.
+  const topics = pieces.map((p) => findAtlas(p)?.concept.id);
+  if (topics[0] && topics.every((id) => id === topics[0])) return [part];
   // "error dan bug" itu satu keluhan, bukan dua tugas.
   return intents.every((i) => COMMANDS.has(i)) && intents.some((i) => i !== "problem") ? pieces : [part];
 }

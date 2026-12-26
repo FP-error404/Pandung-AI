@@ -197,6 +197,10 @@ try {
   await page.locator(".message-bot").last().getByRole("button", { name: /Kok bisa/ }).click();
   const panel = await page.locator(".message-bot").last().locator(".trace-box").innerText();
   check(panel.includes("userGuess: 25") && panel.includes("expectedResult: 60") && panel.includes("suspectedSlipReason:"), "v676 panel Kok bisa");
+  check((await say("Berapa harga Bitcoin hari ini?")).includes("offline"), "v677 info real-time dijawab jujur");
+  check((await say("Selesaikan 3x + 7 = 31.")).includes("x = 8"), "v677 kalimat perintah aljabar");
+  await say("Ingat ya, project gue namanya Chess Overlay.");
+  check((await say("Apa nama project gue?")).includes("Chess Overlay"), "v677 memori bahasa sehari-hari");
 
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);

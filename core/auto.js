@@ -29,7 +29,7 @@ export function prosesAuto(input) {
     if (pack.close) res.text += `\n${pack.close}`;
     if (toneState.roastActive && toneState.tone === "santai") res.text = `Cupu katanya? Nih buktinya 😎\n${res.text}`;
   } else if (p.override && !res.clarified && String(input).trim().split(/\s+/).length <= 5) res.text = pack.ack;
-  else if (!crisis && !res.code && !res.clarified && !["math", "coding", "codeask", "problem", "math_help_request", "vault", "tool", "item", "brain"].includes(res.intent)) {
+  else if (!crisis && !res.code && !res.clarified && !["math", "coding", "codeask", "problem", "math_help_request", "vault", "tool", "item", "brain", "realtime"].includes(res.intent)) {
     if (key() === "krama" || key() === "formal") {
       if (res.intent === "greeting") res.text = pack.greet;
       else if (["fallback", "unknown"].includes(res.intent)) res.text = pack.unknown;
