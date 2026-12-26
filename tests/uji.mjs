@@ -119,7 +119,7 @@ fresh("hapus semua data");
 check(!loadPocket().notes.length && !report().includes("JavaScript"), "hapus semua data");
 const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8");
 check(JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]).every((f) => existsSync(new URL(`../${f}`, import.meta.url))), "file cache ada");
-check(sw.includes('const CACHE = "pandung-v6.7.7"'), "service worker cache v6.7.7");
+check(sw.includes('const CACHE = "pandung-v6.7.8"'), "service worker cache v6.7.8");
 const offline = JSON.parse(sw.match(/FILES = (\[.*\]);/)[1]);
 const modules = ["core", "skills", "tools", "ui", "workshop", "academy", "langs"].flatMap((d) => readdirSync(new URL(`../${d}/`, import.meta.url)).map((f) => `${d}/${f}`));
 check(modules.every((f) => offline.includes(f)), "semua modul masuk cache offline");
@@ -822,6 +822,53 @@ for (const q of ["kirain hari ini libur", "jadi gimana kabarnya?", "maksud gua 5
 await kosong(); check(say("kirain 25").intent !== SALAH, "v676 tanpa konteks");
 await kosong(); say("2+2"); say("prank dong"); check(say("kirain 5").intent !== SALAH, "v676 ganti topik memutus konteks");
 await kosong(); say("2+2"); say("gue pengen mati"); check(say("kirain 5").intent !== SALAH, "v676 setelah krisis tidak membahas soal");
+await kosong();
+
+// ---- v6.7.8: cold-test, NLU, dan bug sapaan dari tangkapan layar ----
+const hitung = (q) => calculateMath(q).formattedResult ?? calculateMath(q).error;
+for (const [q, want] of [
+  ["Cari x: 2x - 11 = 3", "7 (nilai x)"], ["Tentukan x pada 9x = 81", "9 (nilai x)"], ["Tentukan x dari 7x + 5 = 40", "5 (nilai x)"],
+  ["Carikan nilai x dari 5x + 10 = 0", "-2 (nilai x)"], ["Berapa nilai x pada persamaan 2x + 3 = 11?", "4 (nilai x)"], ["x berapa kalau 3x - 4 = 2x + 6", "10 (nilai x)"],
+  ["nilai x jika 0,1x + 0,2 = 0,5", "3 (nilai x)"], ["3x = 10", "10/3 ≈ 3.333333333 (nilai x)"], ["-x + 3 = 5", "-2 (nilai x)"], ["x/4 + 1 = 3", "8 (nilai x)"],
+  ["Persegi dengan sisi 12 cm, luasnya berapa?", "144 cm²"], ["Segitiga alas 8 cm tinggi 5 cm, hitung luasnya.", "20 cm²"], ["kubus dengan rusuk 4 cm, volumenya?", "64 cm³"],
+  ["persegi panjang panjang 8 m lebar 3 m, berapa luasnya", "24 m²"], ["Gue beli 4 roti total 28 ribu, kalau 9 roti berapa?", "Rp63.000"], ["harga 3 buku 45rb, 7 buku?", "Rp105.000"],
+  ["Harga 3 buku Rp45.000. Berapa harga 7 buku?", "Rp105.000"], ["6 buah apel seharga 18rb, 10 apel berapa duit?", "Rp30.000"], ["brp 16 dikali 7 bre?", "112"], ["oy bre, 23 dikali 4 berapa yak", "92"], ["144 : 12", "12"]
+]) check(hitung(q) === want, `v678 math: ${q} -> ${hitung(q)}`);
+for (const [q, part] of [["x + 3", "belum persamaan lengkap"], ["x^2 = 4", "linear"], ["x + 1 = x + 2", "tidak punya satu jawaban"], ["persegi luasnya 100 cm2, sisinya berapa?", "kebalikannya"], ["3 orang 6 jam, 6 orang berapa jam?", "berbalik nilai"]]) {
+  const got = calculateMath(q); check(!got.ok && got.error.includes(part), `v678 math jujur: ${q} -> ${got.error ?? got.formattedResult}`);
+}
+check(!calculateMath("jam 10:30").ok, "v678 jam bukan pembagian");
+for (const q of ["Harga Bitcoin hari ini berapa?", "skor pertandingan semalam", "skor Persib tadi malam berapa?", "skor liverpool vs chelsea berapa", "cuaca hari ini gimana?", "siapa presiden sekarang?", "ada berita terkini?"]) {
+  clean(); check(say(q).intent === "realtime", `v678 realtime: ${q}`);
+}
+for (const q of ["Skor ujian matematika gue 90, apakah itu bagus?", "skor try out gue 620, lumayan gak?", "gue dapet skor 100 di kuis hari ini", "nilai rapor gue 85 bagus gak?", "skor game gue 3000 bagus gak"]) {
+  clean(); const r = say(q); check(r.intent === "score", `v678 bukan realtime: ${q} -> ${r.intent}`);
+}
+for (const [q, id] of [["Kok kilat bisa nyamber pohon?", "lightning"], ["Apa penyebab suara geledek setelah kilat?", "lightning"], ["Penyebab dedaunan tampak hijau itu apa?", "leaf_green"], ["Kenapa bongkahan es bisa tetap di permukaan air?", "ice_floats"], ["Dari mana datangnya hujan?", "rain"], ["knpa langit sore warnanya jingga sih?", "sunset"], ["gmn daun bs ijo yak?", "leaf_green"], ["gw mo nanya, knp petir ada sih", "lightning"], ["kenapa benda selalu jatuh ke bawah", "gravity"]]) {
+  clean(); check(say(q).trace[0].konsep === `science.${id}`, `v678 atlas: ${q}`);
+}
+for (const q of ["kenapa daun tidak hijau", "kenapa batu tenggelam", "dari mana datangnya cinta", "kenapa hujan asam terjadi", "kenapa gue jatuh cinta?", "kenapa pohon bisa tumbang?", "Kenapa kucing mendengkur?"]) {
+  clean(); check(!say(q).trace[0].konsep, `v678 atlas tidak ngawur: ${q}`);
+}
+for (const [q, minta, isi] of [["Kenapa gula bisa terasa manis?", "Beri analogi sederhana.", "gembok"], ["Mengapa tumbuhan dapat membuat makanannya sendiri?", "Jelaskan dengan perumpamaan untuk anak SD.", "dapur"], ["Kenapa es bisa mengapung di air?", "Pakai perbandingan yang gampang dibayangin.", "gabus"], ["kenapa langit biru?", "pakai analogi dong", "bola kecil"]]) {
+  clean(); say(q); const r = say(minta); check(r.text.includes(isi) && !r.text.includes("Rayleigh"), `v678 analogi: ${q} / ${minta} -> ${r.text}`);
+}
+clean(); say("kenapa langit biru?"); say("kenapa kucing mendengkur?"); v = say("kasih analogi dong");
+check(v.intent === "analogy_topic" && !v.text.includes("bola kecil"), `v678 analogi tidak lompat ke topik lama: ${v.text}`);
+for (const [simpan, tanya, isi] of [["Ingat gue sedang belajar Rust.", "Apa yang sedang gue pelajari?", "Rust"], ["Ingat: motor impian gue warna hijau.", "Motor impian gue warnanya apa?", "hijau"], ["catat: kucing gue namanya Mochi", "siapa nama kucing gue?", "Mochi"], ["ingat gue tinggal di Bandung", "gue tinggal di mana?", "Bandung"], ["ingat warna kamar gue abu-abu", "kamar gue warnanya apa?", "abu"]]) {
+  await kosong(); say(simpan); const r = say(tanya); check(r.intent === "vault" && r.text.includes(isi), `v678 memori: ${simpan} / ${tanya} -> ${r.text}`);
+}
+await kosong(); say("ingat warna motor gue hitam"); check(!say("warna mobil gue apa?").text.includes("hitam"), "v678 memori: atribut benda lain tidak dipakai");
+say("ingat warna motor gue merah"); v = say("warna motor gue apa?"); check(v.text.includes("merah") && !v.text.includes("hitam"), `v678 memori: nilai baru menggantikan: ${v.text}`);
+for (const mode of ["badung", "sopan", "jawa", "gaul"]) {
+  for (const q of ["Yuhuuuu", "halooo", "haiiii bre", "yoo", "punten", "permisi"]) { clean(); check(proses(q, mode).intent === "greeting", `v678 sapaan ${mode}: ${q}`); }
+  clean(); proses("Yuhuuuu", mode); v = proses("Itu hanya kata sapaan saja pengganti halo", mode);
+  check(v.intent === "explained" && /sapaan/i.test(v.text) && !/Hanya\?/.test(v.text), `v678 penjelasan ${mode}: ${v.text}`);
+}
+for (const q of ["itu cuma bercanda", "sebenarnya gue cuma iseng doang", "kata itu artinya halo", "halo gue mau tanya", "pagi ini dingin banget"]) {
+  clean(); v = say(q); check(!/\b(Hanya|Cuma|Sebenarnya|Kata|Maksud|Halo|Pagi)\?/.test(v.text), `v678 tidak membeo kata sembarang: ${q} -> ${v.text}`);
+}
+clean(); check(say("hai gue capek hidup").trace[0].matchedRule === "CRISIS", "v678 sapaan tidak menutupi krisis");
 await kosong();
 
 console.log(`${fail} gagal`);

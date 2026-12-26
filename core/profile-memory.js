@@ -28,6 +28,94 @@ const QUESTIONS = [
 // "warna favorit gue apa?" dijawab hanya kalau memang pernah disimpan.
 const NOTE_ASK = [new RegExp(`^(?:apa\\s+(?:sih\\s+)?)?([a-z ]{3,40}?)\\s+${ME}(?:\\s+(?:itu|tadi|sih))*\\s+(?:apa|siapa|berapa|di ?mana|kapan)(?:\\s+(?:sih|dong|bre|ya))*$`, "i"), new RegExp(`^apa\\s+([a-z ]{3,40}?)\\s+${ME}(?:\\s+(?:sih|dong|bre|ya))*$`, "i")];
 
+// ---- Catatan terstruktur: subjek + atribut + nilai, supaya pertanyaannya tidak harus persis. ----
+const OWNER = "(?:gue|gua|gw|aku|saya)";
+const VERBS = [
+  ["belajar", /\b(?:belajar|belajarin|mempelajari|dipelajari|pelajari|pelajarin)\b/],
+  ["tinggal", /\b(?:tinggal|domisili|berdomisili)\b/],
+  ["kerja", /\b(?:kerja|bekerja)\b/],
+  ["kuliah", /\bkuliah\b/],
+  ["sekolah", /\bsekolah\b/],
+  ["suka", /\b(?:suka|sukai|disukai|demen)\b/]
+];
+const CANON = { hobby: "hobi", kesukaan: "favorit", suka: "favorit", favorite: "favorit", proyek: "project", kerjaan: "kerja", pekerjaan: "kerja" };
+const tokensOf = (text) => String(text ?? "").split(/\s+/).filter((w) => w && !["yang", "itu"].includes(w)).map((w) => CANON[w] ?? w);
+const tidy = (text) => String(text).toLowerCase().replace(/[^a-z0-9\s-]+/g, " ")
+  .replace(/\b(nama|hobi|project|proyek|motor|mobil|kucing|anjing|rumah|makanan|minuman)ku\b/g, "$1 gue").replace(/\s+/g, " ").trim();
+
+export function parseFact(raw) {
+  const text = tidy(raw).replace(/^(?:(?:kalau|bahwa|ya|dong) )+/, "");
+  const slot = (subject, attr) => ({ subject: tokensOf(subject).join(" "), attr });
+  let m;
+  if ((m = text.match(new RegExp(`^warna (.+?) ${OWNER} (?:(?:itu|adalah|yaitu) )?(.+)$`)))) return { ...slot(m[1], "warna"), answer: m[2] };
+  if ((m = text.match(new RegExp(`^(.+?) ${OWNER} (?:itu )?(?:warnanya|warna|berwarna) (?:(?:itu|adalah) )?(.+)$`)))) return { ...slot(m[1], "warna"), answer: m[2] };
+  if ((m = text.match(new RegExp(`^nama (.+?) ${OWNER} (?:(?:itu|adalah) )?(.+)$`)))) return { ...slot(m[1], "nama"), answer: m[2] };
+  if ((m = text.match(new RegExp(`^(.+?) ${OWNER} (?:itu )?(?:namanya|bernama) (.+)$`)))) return { ...slot(m[1], "nama"), answer: m[2] };
+  if ((m = text.match(new RegExp(`^${OWNER} (?:(?:lagi|sedang|lg|masih|tengah) )*(.+)$`)))) {
+    const verb = VERBS.find(([, re]) => m[1].search(re) === 0);
+    if (verb) return { subject: "", attr: verb[0], answer: m[1].replace(verb[1], "").replace(/^\s*(?:(?:di|ke|jurusan|sama) )?/, "").trim() };
+  }
+  if ((m = text.match(new RegExp(`^(.+?) ${OWNER} (?:(?:itu|adalah|yaitu) )?(.+)$`)))) return { ...slot(m[1], null), answer: m[2] };
+  return null;
+}
+
+const ASK_NOISE = /\b(?:(?:lu|lo|kamu|anda) (?:masih )?(?:tau|tahu|inget|ingat)(?: (?:gak|ga|nggak|kan))?|masih (?:inget|ingat|tau)(?: (?:gak|ga|nggak))?|sih|dong|bre|bro|ya|tadi|coba|hayo|deh|kan|eh|itu|yang|lagi|sedang|lg|masih)\b/g;
+const ASK_WORD = /\b(?:apa(?:an|kah)?|siapa|di ?mana|mana|kapan|berapa)\b/g;
+// Kata yang menandakan minta saran, bukan menanyakan catatan.
+const ADVICE = /\b(cocok|buat|untuk|bagus|enak|enaknya|harus|mau|bakal|bisa|kenapa|gimana|cara|menurut)\b/;
+
+export function parseAsk(input) {
+  const text = tidy(input).replace(ASK_NOISE, " ").replace(/\s+/g, " ").trim();
+  const owner = new RegExp(`\\b${OWNER}\\b`);
+  // Ada "lu/kamu" = pertanyaannya ke Pandung, bukan soal catatan pengguna.
+  if (!owner.test(text) || /\b(lu|lo|kamu|anda|kowe)\b/.test(text) || !text.match(ASK_WORD) || text.split(" ").length > 9) return null;
+  const rest = text.replace(ASK_WORD, " ").replace(new RegExp(`\\b${OWNER}\\b`, "g"), " ").replace(/\s+/g, " ").trim();
+  const found = (attr, subject) => ({ attr, subject: tokensOf(subject), strict: !ADVICE.test(subject) && tokensOf(subject).length <= 3 });
+  if (/\bwarna(?:nya)?\b/.test(rest)) return found("warna", rest.replace(/\bwarna(?:nya)?\b/g, " "));
+  if (/\bnama(?:nya)?\b/.test(rest)) return found("nama", rest.replace(/\bnama(?:nya)?\b/g, " "));
+  const verb = VERBS.find(([, re]) => re.test(rest));
+  if (verb) {
+    const extra = rest.replace(verb[1], " ").replace(/\bdi\b/g, " ").trim();
+    return extra ? null : found(verb[0], "");
+  }
+  // Bentuk umum: "<hal> gue apa?" atau "apa <hal> gue?".
+  const ask = "(?:apa(?:an)?|siapa|di ?mana|mana|kapan|berapa)";
+  const shape = new RegExp(`^(?:${ask} )?[a-z0-9 -]+? ${OWNER}(?: ${ask})?$`);
+  return rest && shape.test(text) && new RegExp(`\\b${ask}\\b`).test(text) ? found(null, rest) : null;
+}
+
+const near = (a, b) => a === b || (a.length >= 5 && b.length >= 5 && Math.abs(a.length - b.length) <= 1 && (a.startsWith(b) || b.startsWith(a)));
+const slotOf = (f) => {
+  if (f.key === "project") return { subject: "project", attr: "nama" };
+  if (f.key === "nama") return { subject: "", attr: "nama" };
+  return f.attr !== undefined ? { subject: f.subject ?? "", attr: f.attr } : parseFact(f.value);
+};
+
+export function recallFacts(ask, facts) {
+  const hits = [];
+  for (const fact of facts) {
+    const slot = slotOf(fact);
+    if (!slot) continue;
+    const subject = tokensOf(slot.subject);
+    const covered = (list) => ask.subject.every((w) => list.some((s) => near(w, s)));
+    const ok = ask.attr === "warna" || ask.attr === "nama" ? slot.attr === ask.attr && covered(subject) && (ask.attr === "warna" || ask.subject.length > 0)
+      : ask.attr ? slot.attr === ask.attr
+      : ask.subject.length > 0 && covered([...subject, ...(slot.attr ? [CANON[slot.attr] ?? slot.attr, slot.attr] : [])]);
+    if (ok) hits.push({ fact, exact: subject.length === ask.subject.length });
+  }
+  const exact = hits.filter((h) => h.exact);
+  return (exact.length ? exact : hits).map((h) => h.fact);
+}
+
+function askedSlot(text) {
+  const ask = parseAsk(text);
+  if (!ask) return null;
+  const hits = recallFacts(ask, loadProfile().facts);
+  if (hits.length) return { type: "note", values: hits.map((f) => f.key === "catatan" ? f.value : `${f.key}: ${f.value}`) };
+  // Belum pernah disimpan: jujur saja, tapi hanya untuk pertanyaan yang jelas soal data pribadi.
+  return ask.attr && ask.strict ? { type: "missing" } : null;
+}
+
 function askedNote(text) {
   const wanted = NOTE_ASK.map((re) => text.match(re)?.[1]).find(Boolean)?.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !["yang", "itu", "tadi"].includes(w));
   if (!wanted?.length) return null;
@@ -43,8 +131,14 @@ export function detectVault(input) {
   const plain = text.replace(/[?!.\s]+$/, "");
   const asked = QUESTIONS.map((re) => plain.match(re)).find(Boolean);
   if (asked) return { type: "ask", key: /^pro[jy]/i.test(asked[1] ?? "nama") ? "project" : "nama" };
-  const note = askedNote(plain);
-  if (note) return note;
+  const isCommand = /^(?:ingat|inget|ingetin|catat|simpan|lupakan|lupain|hapus)\b/i.test(text);
+  if (!isCommand) {
+    const slot = askedSlot(plain);
+    if (slot?.type === "note") return slot;
+    const note = askedNote(plain);
+    if (note) return note;
+    if (slot) return slot;
+  }
   if ((m = text.match(/^(?:lupakan|lupain|hapus ingatan)\s+(?:soal |tentang )?(.+)/i))) return { type: "forget", target: m[1] };
   if ((m = text.match(/\b(?:inget|ingat|eling)\b.*\b(project|proyek|nama)/i)) && /\?|\b(masih|apa|siapa)\b/i.test(text)) {
     return { type: "ask", key: m[1].toLowerCase() === "nama" ? "nama" : "project" };
@@ -65,6 +159,7 @@ export function runVault(command, words) {
   }
   if (command.type === "list") return profile.facts.length ? `${words.list}\n${list(profile.facts)}` : words.empty;
   if (command.type === "note") return `${words.list}\n${command.values.map((v) => `• ${v}`).join("\n")}`;
+  if (command.type === "missing") return words.empty;
   if (command.type === "ask") {
     const found = profile.facts.filter((f) => f.key === command.key);
     return found.length ? `${words.list}\n${list(found)}` : words.empty;
@@ -82,8 +177,17 @@ export function runVault(command, words) {
   const name = raw.match(/^(?:nama\s+(?:gue|gua|aku|saya)|namaku)\s+(?:(?:itu|adalah)\s+)?(.+)/i);
   const key = project ? "project" : name ? "nama" : "catatan";
   const value = (project ?? name)?.[1] ?? raw;
-  const facts = profile.facts.filter((f) => (key === "catatan" ? f.value !== value : f.key !== key));
-  facts.push({ key, value, createdAt: Date.now() });
+  const slot = key === "catatan" ? parseFact(raw) : null;
+  // Warna, nama, tempat tinggal, serta "favorit/impian" hanya punya satu nilai: yang baru menggantikan.
+  const single = slot && (["warna", "nama", "tinggal"].includes(slot.attr) || /\b(favorit|impian)\b/.test(slot.subject));
+  const replaced = (f) => {
+    if (key !== "catatan") return f.key === key;
+    if (f.value === value) return true;
+    const old = single && f.key === "catatan" ? slotOf(f) : null;
+    return Boolean(old) && old.attr === slot.attr && old.subject === slot.subject;
+  };
+  const facts = profile.facts.filter((f) => !replaced(f));
+  facts.push({ key, value, createdAt: Date.now(), ...slot });
   const ok = saveProfile({ ...profile, facts: facts.slice(-MAX_FACTS) });
   return `${ok ? words.saved : words.sessionOnly}\n• ${value}`;
 }

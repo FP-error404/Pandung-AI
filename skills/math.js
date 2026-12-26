@@ -18,7 +18,8 @@ export const UNIT_PATTERN = Object.keys(UNITS).join("|");
 
 // Sapaan/interjeksi hanya dibuang di tepi kalimat agar kata di tengah soal tidak hilang.
 const EDGE_WRAPPERS = new Set([
-  "oy", "woi", "woy", "bre", "bos", "bang", "kak", "dong", "sih", "ya", "p", "tolong", "coba", "hitung", "bro"
+  "oy", "woi", "woy", "bre", "bos", "bang", "kak", "dong", "sih", "ya", "p", "tolong", "coba", "hitung", "bro",
+  "yak", "gaes", "guys", "gan", "cuy", "coy", "nih", "deh", "lur", "halo", "hai", "hi"
 ]);
 function stripMathWrappers(input) {
   let text = String(input ?? "").trim();
@@ -43,6 +44,7 @@ function stripMathWrappers(input) {
 function prepare(input) {
   return stripMathWrappers(input).toLowerCase().slice(0, 240)
     .replace(/×/g, "*").replace(/÷/g, "/").replace(/\brp\.?\s*(?=\d)/g, "")
+    .replace(/\b(?:brp|brapa|brapakah)\b/g, "berapa").replace(/\bdi\s+(kali|bagi|tambah|kurang)(kan|i)?\b/g, "di$1")
     .replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?!\.?\d)/g, (n) => n.replaceAll(".", ""))
     .replace(/(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|jt|juta)\b/g, (_, n, u) => String(round(Number(n.replace(",", ".")) * (u[0] === "j" ? 1e6 : 1e3))))
     .replace(/\b(berapa hasil dari|hasil dari|berapa hasil|kalkulasi|pandung|bro|lur|gue|gua|deh|pengeluaran)\b/g, " ")
@@ -174,10 +176,27 @@ function theory(s) {
   return out(`faktorisasi ${list[0]}`, null, [], factors.join(" × "), "-", { type: "faktor", list: [list[0]], factors: [factors] });
 }
 
+const SHAPE = /\b(persegi ?panjang|persegi|bujur ?sangkar|segi ?tiga|lingkaran|kubus|balok|tabung)\b/;
+const MEASURE = /\b(luas|keliling|volume)(?:nya)?\b/;
+// Bangun disebut dulu ("persegi sisi 12, luasnya berapa?") hanya dianggap soal kalau jelas menanyakan ukurannya.
+const ASKS_MEASURE = /\b(?:luas|keliling|volume)nya\b|\b(?:berapa|hitung(?:lah|kan)?|cari|tentukan)\s+(?:luas|keliling|volume)\b|\b(?:luas|keliling|volume)[\s?.!]*$/;
+// Kebalikan (ukuran ditanyakan dari luas/volume) belum didukung; jangan sampai luasnya dikira sisi.
+const REVERSE = /\b(?:sisi|panjang|lebar|tinggi|alas|rusuk|jari(?:-jari)?|diameter)(?:nya)?\s+(?:itu\s+)?berapa\b|\b(?:luas|keliling|volume)(?:nya)?\s*(?:adalah|=|:|sebesar)?\s*\d/;
+
 function geometry(s) {
-  const m = s.match(/\b(luas|keliling|volume)\b.*?\b(persegi panjang|persegi|segitiga|lingkaran|kubus|balok|tabung)\b(.*\d.*)/);
-  if (!m) return null;
-  const [, what, shape, tail] = m, list = numbers(decimal(tail));
+  const shapeAt = s.match(SHAPE), whatAt = s.match(MEASURE);
+  if (!shapeAt || !whatAt || !/\d/.test(s)) return null;
+  const forward = whatAt.index < shapeAt.index;
+  if (!forward && !ASKS_MEASURE.test(s)) return null;
+  if (REVERSE.test(s)) throw new Error("Gue baru bisa ngitung luas/keliling/volume dari ukurannya, belum kebalikannya.");
+  const what = whatAt[1];
+  let shape = shapeAt[1].replace(/^persegi ?panjang$/, "persegi panjang").replace(/^bujur ?sangkar$/, "persegi").replace(/^segi ?tiga$/, "segitiga");
+  if (shape === "persegi" && /\bpanjang\b/.test(s) && /\blebar\b/.test(s)) shape = "persegi panjang";
+  // "cm2"/"m3" adalah satuan, bukan angka ukuran.
+  const clean = s.replace(/\b(mm|cm|km|m)\s?(?:2|3|²|³)(?![\d.])/g, "$1");
+  const after = clean.slice(clean.search(SHAPE)).replace(SHAPE, "");
+  const tail = forward && /\d/.test(after) ? after : clean.replace(SHAPE, " ");
+  const list = numbers(decimal(tail));
   const named = (key) => decimal(tail).match(re(`${key}\\D{0,6}?N`))?.[1];
   const need = (count) => { if (list.length !== count) throw new Error(`${what} ${shape} butuh ${count} angka. Tulis ukurannya lebih jelas.`); return list; };
   // Satuan ikut ditampilkan kalau soalnya menyebut tepat satu satuan panjang.
@@ -208,20 +227,137 @@ function geometry(s) {
   throw new Error(`Rumus ${key} belum ada.`);
 }
 
+// ---- Persamaan linear: koefisien dikumpulkan secara simbolik sebagai pecahan eksak (BigInt). ----
+const NOT_LINEAR = "Baru bisa persamaan linear satu variabel.";
+const big = (a) => (a < 0n ? -a : a);
+const bigGcd = (a, b) => (b ? bigGcd(b, a % b) : big(a));
+function frac(n, d = 1n) {
+  if (d === 0n) throw new Error("Tidak bisa membagi dengan nol.");
+  if (d < 0n) [n, d] = [-n, -d];
+  const g = bigGcd(big(n), d) || 1n;
+  if (big(n / g) > 10n ** 300n || d / g > 10n ** 300n) throw new Error("Angkanya terlalu besar.");
+  return { n: n / g, d: d / g };
+}
+const fromText = (text) => {
+  const [whole, part = ""] = String(text).split(".");
+  return frac(BigInt(whole + part), 10n ** BigInt(part.length));
+};
+const add = (x, y) => frac(x.n * y.d + y.n * x.d, x.d * y.d);
+const neg = (x) => ({ n: -x.n, d: x.d });
+const mul = (x, y) => frac(x.n * y.n, x.d * y.d);
+const div = (x, y) => frac(x.n * y.d, x.d * y.n);
+const toNumber = (x) => round(Number(x.n) / Number(x.d));
+const ZERO = frac(0n), ONE = frac(1n);
+// Nilai tak eksak (akar, pangkat pecahan) diambil 15 digit lalu dianggap pecahan desimal.
+const approx = (value) => {
+  if (!Number.isFinite(value) || Math.abs(value) >= 1e15 || (value && Math.abs(value) < 1e-9)) throw new Error("Angkanya di luar jangkauan hitungan ini.");
+  return fromText(value.toFixed(12));
+};
+
+// Satu sisi persamaan menjadi { a, b } yang berarti a·v + b.
+export function linearForm(expression) {
+  const tokens = expression.match(/\d+(?:\.\d+)?|[()+\-*/^!√xyn]/g) ?? [];
+  let i = 0, depth = 0;
+  for (const t of tokens) if ((depth += t === "(" ? 1 : t === ")" ? -1 : 0) < 0) break;
+  if (depth) throw new Error("Kurung tidak seimbang.");
+  const constant = (side) => { if (side.a.n !== 0n) throw new Error(NOT_LINEAR); return side.b; };
+  const sum = () => {
+    let v = term();
+    while (tokens[i] === "+" || tokens[i] === "-") {
+      const sign = tokens[i++] === "-" ? neg : (x) => x, r = term();
+      v = { a: add(v.a, sign(r.a)), b: add(v.b, sign(r.b)) };
+    }
+    return v;
+  };
+  const term = () => {
+    let v = unary();
+    while (tokens[i] === "*" || tokens[i] === "/") {
+      const op = tokens[i++], r = unary();
+      if (op === "/") {
+        const k = constant(r);
+        v = { a: div(v.a, k), b: div(v.b, k) };
+      } else {
+        const [x, k] = r.a.n === 0n ? [v, r.b] : [r, constant(v)];
+        v = { a: mul(x.a, k), b: mul(x.b, k) };
+      }
+    }
+    return v;
+  };
+  const unary = () => {
+    if (tokens[i] === "+") { i++; return unary(); }
+    if (tokens[i] === "-") { i++; const v = unary(); return { a: neg(v.a), b: neg(v.b) }; }
+    if (tokens[i] === "√") {
+      i++;
+      const k = constant(unary());
+      if (k.n < 0n) throw new Error("Akar bilangan negatif tidak ada di bilangan real.");
+      return { a: ZERO, b: approx(Math.sqrt(toNumber(k))) };
+    }
+    let v = primary();
+    while (tokens[i] === "!") {
+      i++;
+      const k = constant(v);
+      if (k.d !== 1n || k.n < 0n || k.n > 20n) throw new Error("Faktorial di persamaan hanya untuk bilangan bulat 0–20.");
+      let f = 1n;
+      for (let n = 2n; n <= k.n; n++) f *= n;
+      v = { a: ZERO, b: frac(f) };
+    }
+    if (tokens[i] !== "^") return v;
+    i++;
+    const power = constant(unary());
+    if (v.a.n !== 0n) {
+      if (power.d === 1n && power.n === 1n) return v;
+      if (power.n === 0n) return { a: ZERO, b: ONE };
+      throw new Error(NOT_LINEAR);
+    }
+    if (power.d !== 1n || big(power.n) > 64n) return { a: ZERO, b: approx(toNumber(v.b) ** toNumber(power)) };
+    const k = big(power.n), raised = frac(v.b.n ** k, v.b.d ** k);
+    return { a: ZERO, b: power.n < 0n ? div(ONE, raised) : raised };
+  };
+  const primary = () => {
+    const t = tokens[i++];
+    if (t === "(") { const v = sum(); i++; return v; }
+    if (/^[xyn]$/.test(t ?? "")) return { a: ONE, b: ZERO };
+    if (!/^\d/.test(t ?? "")) throw new Error("Ekspresi belum lengkap.");
+    return { a: ZERO, b: fromText(t) };
+  };
+  const value = sum();
+  if (i < tokens.length) throw new Error(`Token "${tokens[i]}" tidak terduga.`);
+  return value;
+}
+
+// Kata perintah di sekitar persamaan ("cari x:", "tentukan x pada", "..., berapa x?") dibuang;
+// yang tersisa harus murni matematika.
+const EQ_WORD = "(?:cari(?:lah|kan|in)?|tentukan(?:lah)?|tentuin|selesaikan(?:lah)?|selesaiin|pecahkan|hitung(?:lah|kan)?|temukan|kerjakan|kerjain|jawab(?:lah)?|berapa(?:kah)?|nilai|variabel|persamaan|linear|aljabar|soal|berikut|ini|itu|dari|pada|dalam|untuk|jika|kalau|kalo|klo|bila|maka|jadi|adalah|yang|memenuhi|di|mana|nya|tolong|coba|bantu(?:in)?|dong|ya|yak|sih|bre|bro|nih|deh)";
+const EQ_HEAD = new RegExp(`^[\\s:,;]*(?:${EQ_WORD}\\b|[xyn](?=\\s*[:,]|\\s+${EQ_WORD}\\b))[\\s:,;]*`);
+const EQ_ASKED = /[,;.]?\s*(?:\b[xyn](?:nya|\s+nya)?\s+(?:itu\s+)?(?:berapa(?:kah)?|adalah)|\bberapa(?:kah)?\s+(?:nilai\s+)?[xyn](?:nya)?)$/;
+const EQ_FOOT = new RegExp(`[\\s:,;]*(?:\\b${EQ_WORD}|(?<=\\b${EQ_WORD}\\s+|[,;]\\s*)[xyn])[\\s:,;]*$`);
+function equationText(s) {
+  let text = decimal(s).replace(/[,;]?\s*[xyn]\s*=\s*\?+\s*$/, "").replace(/[\s?.!,;]+$/, "").replace(EQ_ASKED, "");
+  for (let before = ""; before !== text;) {
+    before = text;
+    text = text.replace(EQ_HEAD, "").replace(EQ_FOOT, "").replace(/[\s?.!,;:]+$/, "");
+  }
+  return text.trim();
+}
+
 function equation(s) {
-  const text = decimal(s).replace(/[,;]?\s*[xyn]\s*=\s*\?+\s*$/, "")
-    .replace(/[,;.]?\s*(?:(?:maka|jadi)\s+)?(?:(?:berapa(?:kah)?)\s+(?:nilai\s+)?[xyn]|(?:nilai\s+)?[xyn]\s+(?:itu\s+)?(?:berapa|adalah))[\s?.]*$/, "")
-    .replace(/^(?:(?:jika|kalau|cari|tentukan|berapa|nilai|[xyn] (?:dari|jika|kalau))\s+)+/, "").replace(/[\s?.]+$/, "");
+  if (!s.includes("=")) return null;
+  const text = equationText(s);
   const vars = new Set(text.match(/[xyn]/g));
-  if (vars.size !== 1 || !/^[^=]*[^=\s][^=]*=\s*[^=]*[^=\s][^=]*$/.test(text) || !/^[\d\s.+\-*/^()=xyn]+$/.test(text) || !/\d/.test(text)) return null;
+  if (vars.size !== 1 || !/^[^=]*[^=\s][^=]*=\s*[^=]*[^=\s][^=]*$/.test(text) || !/^[\d\s.+\-*/^()=xyn√!]+$/.test(text) || !/\d/.test(text)) return null;
   const v = [...vars][0];
-  const [left, right] = text.split("=").map((side) => side.replace(/(\d|\)|[xyn])\s*(?=[xyn(])/g, "$1*").replace(/([xyn])\s*(?=\d)/g, "$1*"));
-  const f = (x) => evaluate(left, x).value - evaluate(right, x).value;
-  const a = f(2) - f(1), b = f(1) - a;
-  if (Math.abs(f(10) - (10 * a + b)) > 1e-6) throw new Error("Baru bisa persamaan linear satu variabel.");
-  if (Math.abs(a) < 1e-12) throw new Error("Persamaan ini tidak punya satu jawaban.");
-  const x = round(-b / a) || 0;
-  return out(text, x, [`Kumpulkan ke satu sisi: ${round(a)}${v} + (${round(b)}) = 0`, `${round(a)}${v} = ${round(-b)}`, `${v} = ${round(-b)} / ${round(a)} = ${x}`], `${x} (nilai ${v})`, "-", { type: "aljabar", v, sides: [left, right] });
+  const sides = text.split("=").map((side) => side.trim().replace(/(\d|\)|[xyn])\s*(?=[xyn(√])/g, "$1*").replace(/([xyn])\s*(?=\d)/g, "$1*"));
+  const [left, right] = sides.map(linearForm);
+  // ax + b = cx + d  →  (a - c)x = d - b
+  const a = add(left.a, neg(right.a)), b = add(left.b, neg(right.b));
+  if (a.n === 0n) throw new Error(`Persamaan ini tidak punya satu jawaban (${b.n === 0n ? `berlaku untuk semua ${v}` : `tidak ada ${v} yang cocok`}).`);
+  const exact = div(neg(b), a), x = toNumber(exact) || 0;
+  let rest = exact.d;
+  for (const p of [2n, 5n]) while (rest % p === 0n) rest /= p;
+  // Hasil yang desimalnya tidak berhenti ditulis juga sebagai pecahan.
+  const fraction = rest !== 1n && exact.d <= 100000n ? `${exact.n}/${exact.d}` : null;
+  const A = toNumber(a), B = toNumber(b);
+  return out(text, x, [`Kumpulkan ke satu sisi: ${A}${v} + (${B}) = 0`, `${A}${v} = ${-B || 0}`, `${v} = ${-B || 0} / ${A} = ${fraction ? `${fraction} ≈ ${x}` : x}`], `${fraction ? `${fraction} ≈ ${x}` : x} (nilai ${v})`, "-", { type: "aljabar", v, sides, ...(fraction && { fraction }) });
 }
 
 function sequence(s) {
@@ -244,7 +380,8 @@ function conversion(s) {
 }
 
 function story(raw) {
-  const s = decimal(raw);
+  // "6 buah apel ... 10 apel": kata penggolong tidak mengubah barangnya.
+  const s = decimal(raw).replace(/(\d\s+)(?:buah|biji|butir|pcs)\s+(?=[a-z]{2,})/g, "$1");
   let m;
   const pct = s.match(re("N\\s*(?:%|persen)"));
   if (/\b(diskon|potongan)\b/.test(s) && pct) {
@@ -261,7 +398,7 @@ function story(raw) {
     const word = diff > 0 ? "Untung" : diff < 0 ? "Rugi" : "Impas", p = round(Math.abs(diff) / buy * 100);
     return out(`modal ${rupiah(buy)}, jual ${rupiah(sell)}`, round(Math.abs(diff)), [`Selisih = ${rupiah(sell)} - ${rupiah(buy)} = ${rupiah(diff)}`, `Persen = selisih / modal × 100 = ${p}%`], `${word} ${rupiah(Math.abs(diff))} (${p}%)`, "-", { type: "untung", buy, sell });
   }
-  if (/\b(?:(?:jarak|kecepatan|waktu)(?:nya)?|tempuh|berapa lama|melaju)\b/.test(s) && /\d/.test(s)) {
+  if (/\b(?:(?:jarak|kecepatan|waktu)(?:nya)?|(?:me|di)?nempuh|menempuh|ditempuh|tempuh|berapa lama|melaju)\b/.test(s) && /\d/.test(s)) {
     const speed = s.match(re("N\\s*km\\s*(?:/|per)\\s*jam"));
     const rest = speed ? s.replace(speed[0], " ") : s;
     const dist = rest.match(re("N\\s*km\\b"))?.[1];
@@ -276,8 +413,13 @@ function story(raw) {
     const v = round(m[1] / m[2]);
     return out(`${m[1]} dibagi ${m[2]} ${m[3]}`, v, [], `${v.toLocaleString("id-ID")} per ${m[3]}`, "-", { type: "bagirata", total: +m[1], people: +m[2], who: m[3] });
   }
-  if (/\bberapa\b/.test(s) && (m = s.match(re("N\\s+([a-z]{2,})\\s+(?:(?:harganya|seharga|=)\\s*)?N\\D*?N\\s+\\2\\b")))) {
-    const [, a, item, total, b] = m;
+  // Makin banyak pekerja makin cepat (berbalik nilai): perbandingan lurus di bawah akan salah.
+  if (/\b(orang|pekerja|tukang|kuli|mesin|keran)\b/.test(s) && /\bberapa\s+(?:hari|jam|menit|minggu|bulan|lama)\b/.test(s) && /\d\D*\d\D*\d/.test(s)) {
+    throw new Error("Ini kelihatannya perbandingan berbalik nilai (pekerja dan waktu), yang belum gue dukung.");
+  }
+  const priced = /\b(harga(?:nya)?|seharga|total(?:nya)?|beli|bayar)\b/.test(s) && /\?\s*$/.test(s);
+  if ((/\bberapa\b/.test(s) || priced) && (m = s.match(re("N\\s+([a-z]{2,})\\s+(?:(?:harganya|harga|seharga|total(?:nya)?|habis|bayar|cuma|dengan harga|=)\\s*)*N(?!\\.?\\d)\\D*?(?:N\\s+\\2\\b|(?:kalau|kalo|klo|jika)\\s+(?:beli\\s+)?N(?=\\s*(?:berapa|\\?|$)))")))) {
+    const [, a, item, total] = m, b = m[4] ?? m[5];
     if (!+a) throw new Error("Jumlah awal tidak boleh nol.");
     const each = total / a, v = round(each * b), show = +total >= 100 ? rupiah : round;
     return out(`${b} ${item}`, v, [`1 ${item} = ${total} / ${a} = ${round(each)}`, `${b} ${item} = ${b} × ${round(each)} = ${v}`], String(show(v)), "-", { type: "satuan", a: +a, b: +b, item, total: +total, money: +total >= 100 });
@@ -289,8 +431,14 @@ function story(raw) {
 }
 
 function arithmetic(s) {
-  let e = decimal(s)
-    .replace(/\b(berapa|hasilnya|hasil)\b/g, " ")
+  // times() sudah mengubah "3 x 4" jadi perkalian; x/y/n yang tersisa adalah variabel.
+  const loose = s.replace(/\b(berapa|hasilnya|hasil)\b/g, " ").replace(/[\s?.!]+$/, "").trim();
+  if (/^[\d\s.+\-*/^()xyn]+$/.test(loose) && /[+\-*/^]/.test(loose) && /(?:^|[+\-*/^(]\s*)\d*[xyn](?![a-z])|\d*[xyn]\s*(?:[+\-/^)]|$)/.test(loose)) {
+    throw new Error(`“${loose}” baru ekspresi, belum persamaan lengkap, jadi nilainya belum bisa dicari. Tulis persamaannya, contoh: ${loose} = 10.`);
+  }
+  // "144 : 12" (berspasi) adalah pembagian; "10:30" tetap dibaca sebagai jam.
+  let e = decimal(s).replace(/(?<=[\d)])\s+:\s+(?=[\d(√])/g, " / ")
+    .replace(/\b(berapa|hasilnya|hasil|sih|dong|bre|bro|ya|yak|deh|nih|gaes|guys|cuy)\b/g, " ")
     .replace(/(\d+(?:\.\d+)?)\s*(?:%|persen)\s*(?:dari|x|\*|kali)\s*/g, "($1/100)*")
     .replace(/\bakar(?: kuadrat)?(?: dari)?\s*(?=[\d(])/g, "√")
     .replace(/\bfaktorial(?: dari)?\s*(\d+)/g, "$1!")

@@ -39,7 +39,7 @@ export function seedConvo(text) {
 export function route(input, intent) {
   const t = plain(input);
   // Perintah dan hitungan yang jelas tidak boleh ditimpa obrolan bebas.
-  if (["math", "coding", "tool", "item", "vault", "brain", "mission", "missionctl", "explain", "knowledge", "math_help_request", "prank", "recall", "realtime"].includes(intent)) return null;
+  if (["math", "coding", "tool", "item", "vault", "brain", "mission", "missionctl", "explain", "knowledge", "math_help_request", "prank", "recall", "realtime", "score", "analogy_topic", "explained", "greeting"].includes(intent)) return null;
   const guarded = guardRule(t);
   if (guarded) return guarded;
   if (/^(lempar dadu|roll|undi nasib)$/.test(t)) return "DADU";
@@ -80,11 +80,18 @@ export function talk(rule, input, mode, previous) {
     entity = [found.main, ...found.attrs].join(" ");
     if (SERIOUS.test(t)) text = any(CARE);
     else {
-      Object.assign(convo, { topic: found.main, key: found.key ?? null, used: [], idle: 0 });
       const cat = lexiconHit(t);
+      // Kata yang tidak dikenali sebagai benda/topik tidak dibeo dan tidak dijadikan topik obrolan.
+      const known = Boolean(found.key || ASKS[found.main] || lexiconHit(found.main) || found.attrs.length)
+        || new RegExp(`\\b(beli|punya|dapet|dapat|nemu|liat|lihat|pelihara) (?:\\w+ )?${found.main}\\b`).test(t);
+      if (known) Object.assign(convo, { topic: found.main, key: found.key ?? null, used: [], idle: 0 });
+      else { dropTopic(); entity = undefined; }
       const line = (found.attrs.length ? null : ASKS[found.main] ?? (cat?.word === found.main ? ASKS[cat.kategori] : null))?.[mode === "sopan" ? 1 : mode === "jawa" ? 2 : 0]?.replaceAll("{w}", found.main).replace(/^(Oh|Wah|Wih),\s*/, "");
-      const label = entity[0].toUpperCase() + entity.slice(1);
-      text = compose(mode, CLEAR.test(input), line ? line : `${label}${santai ? any(["? Semoga kondisinya nggak bikin kaget 😂", "? Panda langsung pasang kuping.", "? Gue simak.", "? Cerita baru nih."]) : "."}`);
+      const label = known ? entity[0].toUpperCase() + entity.slice(1) : "";
+      const core = !known ? (santai ? any(["Gue nyimak. Ceritain dikit lagi dong.", "Panda dengerin. Lanjutin aja.", "Belum gue tangkep banget maksudnya. Jelasin dikit lagi dong."]) : mode === "jawa" ? "Tak rungokne, Lur. Terusna." : "Baik, saya simak. Silakan dilanjutkan.")
+        : line ? line : `${label}${santai ? any(["? Semoga kondisinya nggak bikin kaget 😂", "? Panda langsung pasang kuping.", "? Gue simak.", "? Cerita baru nih."]) : "."}`;
+      // Tidak dikenali: satu kalimat jujur saja, tanpa pembuka dan bumbu.
+      text = known ? compose(mode, CLEAR.test(input), core) : core;
     }
   }
   if (mode === "gaul") text = text.replace(/\bbre\b/g, "bestie").replace(/\blu\b/g, "lo");

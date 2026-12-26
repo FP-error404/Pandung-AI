@@ -50,6 +50,8 @@ import { getVoice } from "./voice.js";
 import { clarify } from "./clarify.js";
 import { buildLastMath, pretty } from "./trace.js";
 import { detectRealtime, realtimeReply } from "../skills/realtime.js";
+import { detectScore, scoreReply } from "../skills/nilai.js";
+import { detectExplanation, explanationReply } from "../skills/greeting.js";
 import { detectGuess, resolveDoubt, answerOffer, offerContext, OFFER } from "./misconception.js";
 import { toneState } from "./tone.js";
 
@@ -241,7 +243,7 @@ function fillSlot({ kind, action, value }, input, pack, voice) {
 
 // Baris hasil yang enak dibaca: aljabar tidak jadi "= … =", persen tidak tampil sebagai (20/100)*.
 function mathLine(c) {
-  if (c.meta?.type === "aljabar") return `${c.expression} → ${c.meta.v} = ${c.result}`;
+  if (c.meta?.type === "aljabar") return `${c.expression} → ${c.meta.v} = ${c.meta.fraction ? `${c.meta.fraction} ≈ ${c.result}` : c.result}`;
   if (!c.meta?.percents?.length) return `${c.expression} = ${c.formattedResult}`;
   const big = (s) => s.replace(/(?<![\d.,])\d{4,}(?![\d.])/g, (n) => Number(n).toLocaleString("id-ID"));
   return `${big(pretty(c.expression.replace(/\((\d+(?:\.\d+)?)\/100\)\*/g, "$1% × ")))} = ${big(c.formattedResult)}`;
@@ -284,6 +286,15 @@ function answer(intent, input, pack, voice, mode) {
     }
     case "realtime":
       return { text: realtimeReply(detectRealtime(input), mode) };
+    case "explained":
+      return { text: explanationReply(detectExplanation(input), mode) };
+    case "score":
+      return { text: scoreReply(detectScore(input), mode) };
+    case "analogy_topic": {
+      const previous = memory.turns.at(-1);
+      const missed = previous?.intent === "unknown" ? `“${previous.user.slice(0, 80)}” belum ada di Atlas, jadi gue nggak mau ngarang analoginya. ` : "Gue belum tau topik yang mana. ";
+      return { text: `${missed}Analogi buat apa nih? Tanya topiknya dulu, misal “kenapa langit biru?”, terus minta analoginya.` };
+    }
     case "vault":
 {
       const command = detectVault(input);
@@ -398,14 +409,14 @@ const SKILLS = {
   math_help_request: "mintaSoal", self_banter: "guardReply", correction: "correctionReply",
   opinion_followup: "opinionReply", math_clarify: "Clarification Engine", math_followup: "Clarification Engine",
   math_misconception: "Doubt Resolver", math_clarify_offer: "Doubt Resolver", realtime: "Honest Fallback",
-  mission: "createMission", missionctl: "decideMission",
+  mission: "createMission", missionctl: "decideMission", score: "scoreReply", explained: "explanationReply", analogy_topic: "Clarification Engine",
   tool: "runTool", knowledge: "FACTS", workshop: "openWorkshop", learn: "openAcademy", explain: "explainMath",
   vault: "runVault", recall: "lastProblem", followup: "followUp", math: "calculateMath", coding: "analyzeCode",
   codeask: "needCode", problem: "needError", prank: "pickPrank", banter: "detectBanter", roasting: "roasting",
   greeting: "greeting", identity: "identity", thanks: "closing", smalltalk: "SMALLTALK", chatty: "Chatty/Gibberish", fallback: "fallback",
   item: "runItem", brain: "Persistent Brain", casual: "casualReply", unknown: "unknownReply", context: "describeContext"
 };
-const LABELS = { realtime: "Info real-time", math_misconception: "Koreksi hitungan", math_clarify_offer: "Klarifikasi", math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
+const LABELS = { score: "Nilai pribadi", explained: "Obrolan", analogy_topic: "Klarifikasi", realtime: "Info real-time", math_misconception: "Koreksi hitungan", math_clarify_offer: "Klarifikasi", math_clarify: "Klarifikasi", math_followup: "Klarifikasi", math_help_request: "Bantu hitung", self_banter: "Banter", correction: "Koreksi", opinion_followup: "Opini/Lanjutan", casual: "Obrolan", unknown: "Di luar Atlas", item: "Pocket OS", context: "Konteks", mission: "Misi", missionctl: "Misi", coding: "Cek Kode", codeask: "Coding", problem: "Masalah", explain: "Penjelasan", knowledge: "Info", learn: "Belajar", workshop: "Workshop", tool: "Pocket OS", fallback: "Belum paham", math: "Matematika", roasting: "Roasting", prank: "Prank", smalltalk: "Obrolan", chatty: "Obrolan singkat", greeting: "Sapaan", identity: "Identitas", banter: "Banter" };
 
 // Satu pintu penghapusan untuk semua data. Semua dicoba dulu, baru dilaporkan mana yang gagal.
 const PENDING = "Sedang menghapus data…";
@@ -521,7 +532,7 @@ function updateLedger(input, intent, rule, result) {
 
 // Konteks aktif: hitungan, konsep, atau temuan kode terakhir. Obrolan ringan dan jawaban
 // "nggak tahu" tidak menghapusnya; ganti topik sungguhan (prank, opini, belajar, dst.) menghapus.
-const SOFT = new Set(["fallback", "unknown", "casual", "chatty", "smalltalk", "greeting", "thanks", "banter", "roasting", "identity", "self_banter", "correction", "tool", "item", "context", "vault", "recall", "brain", "slot", "realtime"]);
+const SOFT = new Set(["fallback", "unknown", "casual", "chatty", "smalltalk", "greeting", "thanks", "banter", "roasting", "identity", "self_banter", "correction", "tool", "item", "context", "vault", "recall", "brain", "slot", "realtime", "score", "analogy_topic", "explained"]);
 const MATH_TURNS = new Set(["math", "explain", "math_clarify", "math_followup", "math_misconception", OFFER]);
 const SOFT_LIMIT = 5;
 function findAnchor() {
@@ -548,6 +559,8 @@ function readClarification(input) {
     const numbers = [...(source.replace(/(\d)\.(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number), ...math.numbersInExpression, Number(math.result)];
     Object.assign(context, { category: math.kategoriSoal, source, numbers });
   }
+  // Sudah ada pertanyaan baru yang belum terjawab: "kasih analogi" bukan lagi soal konsep lama.
+  if (anchor.kind === "knowledge" && memory.turns.slice(memory.turns.lastIndexOf(anchor.turn) + 1).some((t) => t.intent === "unknown")) return null;
   const ask = (math && ((memory.turns.at(-1)?.intent === OFFER && answerOffer(input)) || detectGuess(input, math))) || detectClarify(input, context);
   return ask && { ask, anchor, math, error: anchor.kind === "math" ? state.mathError : null };
 }

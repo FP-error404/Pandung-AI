@@ -1,5 +1,6 @@
 // Obrolan santai: kategori, balasan per mode, dan topik ringan terakhir.
 import { pick } from "../core/personality.js";
+import { lexiconHit } from "./statement.js";
 
 // [jenis, pola, badung, sopan, jawa]
 const T = [
@@ -57,5 +58,14 @@ const OPEN = {
   sopan: ["Mengenai {w}, boleh diceritakan lebih lanjut?|Baik, tentang {w}. Lalu bagaimana?", "Maaf, “{q}” belum ada di basis pengetahuan lokal saya."],
   jawa: ["Oh, bab {w}. Crita sithik maneh, Lur.|{w} ta? Terus piye?", "Dereng wonten ing Atlas Pandung, cak: “{q}”. Nanging tak catet ya."]
 };
-export const mirrorReply = (word, mode) => pick(OPEN[mode][0].split("|"), `mirror:${mode}`).replace("{w}", word ?? "itu");
+// Hanya kata yang dikenal sebagai benda/topik yang diulang; kata sembarang ("hanya", "maksud") tidak dibeo.
+const UNSURE = {
+  badung: "Gue belum nangkep maksudnya, bre. Ceritain dikit lagi dong.|Hmm, yang ini belum nyantol di gue. Jelasin pakai kalimat lain dong, bre.",
+  gaul: "Aku belum nangkep, bestie. Cerita lagi dong.|Hmm, maksudnya gimana tuh?",
+  sopan: "Maaf, saya belum menangkap maksudnya. Boleh dijelaskan lagi?|Mohon diperjelas sedikit, ya.",
+  jawa: "Aku durung mudheng, Lur. Crita maneh sithik.|Maksude piye, Lur?"
+};
+export const mirrorReply = (word, mode) => word && lexiconHit(word)
+  ? pick(OPEN[mode][0].split("|"), `mirror:${mode}`).replace("{w}", word)
+  : pick(UNSURE[mode].split("|"), `unsure:${mode}`);
 export const unknownReply = (q, n, mode) => OPEN[mode][1].replace("{q}", q.slice(0, 120)).replace("{n}", n);

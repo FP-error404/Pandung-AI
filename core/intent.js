@@ -15,6 +15,8 @@ import { detectOpinion } from "../skills/opinion.js";
 import { isPrankNgerjain, isMathHelp } from "../skills/guard.js";
 import { detectVault } from "./profile-memory.js";
 import { detectRealtime } from "../skills/realtime.js";
+import { detectScore } from "../skills/nilai.js";
+import { isGreeting, detectExplanation } from "../skills/greeting.js";
 
 const PRANK = /\b(prank|ngeprank|jailin|usil|tipuan lucu|fake error)\b/i;
 const CODE_ACTION = /\b(cek|periksa|priksa|debug|debugging|review|perbaiki|benerin|analisis)\b/i;
@@ -22,7 +24,6 @@ const CODE_TOPIC = /\b(kode|code|coding|javascript|typescript|python|html|css|fu
 const PROBLEM = /\b(error|bug|salah|rusak|crash|ngadat)\b/i;
 const RECALL = /\b(inget|ingat|kelingan|eling)\b.*\b(tadi|mau|sebelumnya|masalah)\b|\b(masalah|soal|topik|sing) (yang )?(tadi|mau)\b/i;
 const THANKS = /^(ok(e|ay)?[,\s]*)?(makasih|terima ?kasih|thanks|thank you|suwun|matur nuwun|bye|dadah|pamit|sampai jumpa)\b/i;
-const GREETING = /^(halo|hai|hi|hello|p|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|salam|sugeng \w+)([\s,]+(pandung|bre|lur|kak))?[\s!.?]*$/i;
 const IDENTITY = /\b(siapa (kamu|lu|anda)|(kamu|lu|anda|kowe) (itu |ini )?siapa|nama(mu| kamu| lu)|bot apa|tentang pandung)\b/i;
 const ROAST = /\b(roast|roasting|hina|ejek|ledek|cengin)\s*(aku|gue|gua|gw|saya|lu|lo|kamu|kowe|dong)\b/i;
 const ASK = /\b(tanya|nanya|takon|bantu|bantuin)\b/i;
@@ -35,6 +36,14 @@ export function isFollowUp(text) {
 
 // Hanya string yang jelas bagian dari kode (setelah = ( [ { + return). Komentar dan kalimat biasa tetap dicek krisis.
 const CODE_STRING = /(?<=(?:[=(\[{+]|\breturn)\s*)(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g;
+
+// Pesan yang isinya cuma minta analogi: tanpa topik yang dikenali, tanya balik daripada menebak.
+const ANALOGY_ONLY_WORDS = new Set("kasih kasi beri berikan pakai pake ada bisa dong ya yah sih deh bre bro gak ga nggak analogi analoginya perumpamaan umpama ibarat ibaratnya perbandingan contoh yang gampang gampangnya sederhana simpel simple mudah dibayangin bayangin untuk buat anak sd smp kecil bocah awam jelaskan jelasin dengan aja coba tolong dikasih kasihin dipahami paham mau minta lebih".split(" "));
+const ANALOGY_CUE = /\b(analogi(?:nya)?|perumpamaan|ibarat(?:nya)?|perbandingan)\b/i;
+export function isAnalogyOnly(text) {
+  const words = String(text).toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.length > 0 && words.length <= 9 && ANALOGY_CUE.test(text) && words.every((w) => ANALOGY_ONLY_WORDS.has(w));
+}
 
 // Mengembalikan [intent, nama aturan yang cocok] untuk "Bongkar Otak".
 const CONTEXT = /^(?:(?:kita|sekarang)\s+)?(?:lagi\s+)?(?:bahas|ngomongin|ngobrolin) apa\b[\s\w]{0,12}\??$/i;
@@ -69,6 +78,7 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (!payload && detectVault(text)) return ["vault", "perintah Memory Vault"];
   if (RECALL.test(text)) return ["recall", "RECALL"];
   if (!payload && !PRANK.test(text) && detectRealtime(text)) return ["realtime", "REALTIME"];
+  if (!payload && detectScore(text)) return ["score", "NILAI_PRIBADI"];
   if (payload && (CODE_ACTION.test(text) || !PRANK.test(text))) return ["coding", "hasCodePayload"];
   if (PRANK.test(text) || isPrankNgerjain(text)) return ["prank", "PRANK"];
   if (ROAST.test(text)) return ["roasting", "ROAST"];
@@ -77,6 +87,7 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   if (!payload && detectOpinion(text)) return ["opinion_followup", detectOpinion(text).rule];
   if (!payload && DEV.test(text)) return ["codeask", "DEV_NATURAL"];
   if (!payload && findAtlas(text, previousIntent)) return ["knowledge", "ATLAS"];
+  if (!payload && isAnalogyOnly(text)) return ["analogy_topic", "ANALOGI_TANPA_TOPIK"];
   if (!payload && GENERAL_EXPLAIN.test(text)) return ["unknown", "penjelasan umum"];
   const casual = payload ? null : detectCasual(text, previousIntent);
   if (casual === "lanjut" || casual === "answer") return ["casual", `casual:${casual}`];
@@ -92,7 +103,8 @@ export function resolveIntent(text, pack, focus, previousIntent) {
   // Smalltalk bermakna tetap menang; tawa satu kata sengaja masuk lapisan chatty.
   if (smalltalk && chatty !== "laugh") return ["smalltalk", `smalltalk:${smalltalk}`];
   if (chatty) return ["chatty", `chatty:${chatty}`];
-  if (GREETING.test(text)) return ["greeting", "GREETING"];
+  if (isGreeting(text)) return ["greeting", "GREETING"];
+  if (!payload && detectExplanation(text)) return ["explained", "PENJELASAN"];
   if (casual) return ["casual", `casual:${casual}`];
   if (!payload && /^(kenapa|mengapa|kok|apa itu|apakah|bagaimana|gimana)\b.{4,}/i.test(text)) return ["unknown", "pertanyaan di luar Atlas"];
   return ["fallback", "tidak ada aturan yang cocok"];
@@ -173,6 +185,8 @@ export function detectClarify(input, context) {
   const joined = tokens.join(" ");
   if (!tokens.length || tokens.length > 40 || /\bbukan (?:yang )?(?:itu|gitu|begitu)\b|^(?:batal|cancel)\b|\bmaksud (?:gue|gua|aku|saya)\b|\b(?:bener|betul) juga\b/.test(joined)) return null;
   const vocab = new Set([...GENERIC, ...(CATEGORY_WORDS[context.category ?? context.kind] ?? "").split(" "), ...(context.kind === "math" ? DETAIL.split(" ") : []), ...tokenize(context.source ?? "").filter((t) => /^[a-z]/.test(t))]);
+  // "pakai perbandingan yang gampang dibayangin": kata pelengkap permintaan analogi bukan topik baru.
+  if (ANALOGY_CUE.test(joined) || /\b(contoh|ilustrasi)\b/.test(joined)) for (const w of ANALOGY_ONLY_WORDS) vocab.add(w);
   if (!said.every((w) => known(w, vocab))) return null;
 
   // Soal baru (angkanya belum ada di konteks) tidak boleh dianggap pertanyaan lanjutan.
@@ -192,7 +206,7 @@ export function detectClarify(input, context) {
   const doubting = has(/^(yakin|beneran|cek|periksa|verifikasi|pastikan|serius|ragu|ulang|percaya|pasti|bukti)/) || (has(/^beda/) && has(/^(hasil|jawab|hitung|punya)/)) || /^(?:emang )?(?:masa|bener|benar|betul)\b|\bmasa (?:sih|iya|gitu)?$|^masa$/.test(joined)
     || (has(/^salah/) && (/[?]/.test(input) || has(/^(gak|ga|nggak|tidak|hasil|jawab|kayaknya|hitung)/) || /\bsalah (?:nih|kali|deh|kan)\b/i.test(input)))
     || (has(/^(bener|benar|betul)/) && (/[?]/.test(input) || has(/^(gak|ga|nggak|emang)/)));
-  const example = has(/^(analogi|contoh|ibarat|gambaran|perumpamaan|umpama|ilustrasi|permisalan|misal)/);
+  const example = has(/^(analogi|contoh|ibarat|gambaran|perumpamaan|perbandingan|umpama|ilustrasi|permisalan|misal)/);
   const plain = has(/^(paham|ngerti|mengerti|mudeng|bingung|gampang|simpel|sederhana|mudah|singkat|ribet|intinya|bocil)/) || has(/^maksud/);
   const order = has(/^(dulu|duluan|dahulu|pertama|urut|prioritas|didahulukan)/);
   const where = /\bdari mana\b|\bdarimana\b/.test(joined) || has(/^(asal|muncul)/);

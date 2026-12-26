@@ -202,6 +202,15 @@ try {
   await say("Ingat ya, project gue namanya Chess Overlay.");
   check((await say("Apa nama project gue?")).includes("Chess Overlay"), "v677 memori bahasa sehari-hari");
 
+  await say("Yuhuuuu");
+  const jelas = await say("Itu hanya kata sapaan saja pengganti halo");
+  check(jelas.includes("sapaan") && !jelas.includes("Hanya?"), "v678 penjelasan sapaan di UI");
+  check((await say("Cari x: 2x - 11 = 3")).includes("x = 7"), "v678 aljabar dengan titik dua");
+  check((await say("Persegi dengan sisi 12 cm, luasnya berapa?")).includes("144 cm²"), "v678 geometri urutan bebas");
+  check(!(await say("Skor ujian matematika gue 90, apakah itu bagus?")).includes("offline"), "v678 skor ujian bukan pertandingan");
+  await say("Ingat gue sedang belajar Rust.");
+  check((await say("Apa yang sedang gue pelajari?")).includes("Rust"), "v678 memori atribut");
+
   // Offline lewat service worker
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

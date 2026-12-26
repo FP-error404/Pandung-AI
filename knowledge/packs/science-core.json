@@ -23,7 +23,12 @@
     "science.sunset"
    ],
    "confidence": 1,
-   "analogy": "bola kecil gampang mental ke mana-mana, bola besar lebih lurus; biru itu yang gampang mental"
+   "analogy": "bola kecil gampang mental ke mana-mana, bola besar lebih lurus; biru itu yang gampang mental",
+   "context": [
+    "siang",
+    "hari",
+    "cerah"
+   ]
   },
   {
    "id": "science.sea_salty",
@@ -46,7 +51,10 @@
     "science.tides"
    ],
    "confidence": 1,
-   "analogy": "panci air garam direbus: airnya hilang, garamnya tinggal"
+   "analogy": "panci air garam direbus: airnya hilang, garamnya tinggal",
+   "context": [
+    "air"
+   ]
   },
   {
    "id": "science.photosynthesis",
@@ -70,7 +78,12 @@
     "science.leaf_green"
    ],
    "confidence": 1,
-   "analogy": "daun itu dapur bertenaga matahari"
+   "analogy": "daun itu dapur bertenaga matahari",
+   "context": [
+    "pohon",
+    "daun",
+    "makanan"
+   ]
   },
   {
    "id": "science.gravity",
@@ -94,7 +107,11 @@
     "science.tides"
    ],
    "confidence": 1,
-   "analogy": "bola yang dilempar ke atas selalu balik turun"
+   "analogy": "bola yang dilempar ke atas selalu balik turun",
+   "context": [
+    "bumi",
+    "bawah"
+   ]
   },
   {
    "id": "science.water_boil",
@@ -117,7 +134,15 @@
     "science.ice_floats"
    ],
    "confidence": 1,
-   "analogy": "tutup panci terdorong saat uapnya sudah cukup kuat"
+   "analogy": "tutup panci terdorong saat uapnya sudah cukup kuat",
+   "context": [
+    "panas",
+    "panci",
+    "dipanaskan",
+    "dimasak",
+    "direbus",
+    "kompor"
+   ]
   },
   {
    "id": "science.eclipse",
@@ -142,7 +167,11 @@
     "science.water_boil"
    ],
    "confidence": 1,
-   "analogy": "tanganmu menutupi lampu sampai muncul bayangan"
+   "analogy": "tanganmu menutupi lampu sampai muncul bayangan",
+   "context": [
+    "matahari",
+    "bulan"
+   ]
   },
   {
    "id": "science.rainbow",
@@ -165,7 +194,13 @@
     "science.sky_blue"
    ],
    "confidence": 1,
-   "analogy": "prisma kaca memecah cahaya jadi warna-warni"
+   "analogy": "prisma kaca memecah cahaya jadi warna-warni",
+   "context": [
+    "langit",
+    "hujan",
+    "setelah",
+    "warna"
+   ]
   },
   {
    "id": "science.rain",
@@ -189,7 +224,13 @@
     "science.lightning"
    ],
    "confidence": 1,
-   "analogy": "tutup panci panas yang meneteskan embun"
+   "analogy": "tutup panci panas yang meneteskan embun",
+   "context": [
+    "air",
+    "awan",
+    "langit",
+    "turun"
+   ]
   },
   {
    "id": "science.day_night",
@@ -212,7 +253,15 @@
     "science.seasons"
    ],
    "confidence": 1,
-   "analogy": "bola diputar di depan senter"
+   "analogy": "bola diputar di depan senter",
+   "context": [
+    "bumi",
+    "bergantian",
+    "pergantian",
+    "berganti",
+    "ganti",
+    "hari"
+   ]
   },
   {
    "id": "science.seasons",
@@ -235,7 +284,13 @@
     "science.day_night"
    ],
    "confidence": 1,
-   "analogy": "senter tegak terasa lebih terang daripada senter miring"
+   "analogy": "senter tegak terasa lebih terang daripada senter miring",
+   "context": [
+    "bumi",
+    "negara",
+    "pergantian",
+    "berganti"
+   ]
   },
   {
    "id": "science.ice_floats",
@@ -259,7 +314,18 @@
     "science.water_boil"
    ],
    "confidence": 1,
-   "analogy": "gabus mengapung karena lebih ringan untuk ukuran yang sama"
+   "analogy": "gabus mengapung karena lebih ringan untuk ukuran yang sama",
+   "context": [
+    "batu",
+    "air",
+    "bongkahan",
+    "permukaan",
+    "atas",
+    "gelas",
+    "laut",
+    "gunung",
+    "es"
+   ]
   },
   {
    "id": "science.leaf_green",
@@ -282,7 +348,12 @@
     "science.photosynthesis"
    ],
    "confidence": 1,
-   "analogy": "daun seperti penyaring yang menyisakan hijau"
+   "analogy": "daun seperti penyaring yang menyisakan hijau",
+   "context": [
+    "pohon",
+    "tumbuhan",
+    "klorofil"
+   ]
   },
   {
    "id": "science.sweet",
@@ -303,7 +374,10 @@
    },
    "related": [],
    "confidence": 1,
-   "analogy": "kunci yang pas membuka gembok"
+   "analogy": "kunci yang pas membuka gembok",
+   "context": [
+    "lidah"
+   ]
   },
   {
    "id": "science.lightning",
@@ -327,7 +401,49 @@
     "science.rain"
    ],
    "confidence": 1,
-   "analogy": "setrum kecil saat pegang gagang pintu, versi raksasa"
+   "analogy": "setrum kecil saat pegang gagang pintu, versi raksasa",
+   "context": [
+    "suara",
+    "bunyi",
+    "gemuruh",
+    "dentuman",
+    "setelah",
+    "cahaya",
+    "pohon",
+    "rumah",
+    "menara",
+    "gedung",
+    "tiang",
+    "orang",
+    "awan",
+    "badai",
+    "hujan",
+    "langit"
+   ],
+   "angles": [
+    {
+     "words": [
+      "guntur",
+      "geledek",
+      "gledek",
+      "suara",
+      "bunyi",
+      "gemuruh",
+      "dentuman"
+     ],
+     "text": "Suara guntur muncul karena udara di jalur petir memanas sangat cepat lalu memuai mendadak. Kilatnya terlihat lebih dulu karena cahaya jauh lebih cepat daripada suara."
+    },
+    {
+     "words": [
+      "pohon",
+      "rumah",
+      "menara",
+      "gedung",
+      "tiang"
+     ],
+     "text": "Petir cenderung menyambar benda yang tinggi dan menonjol, seperti pohon atau menara, karena jalur ke sana lebih pendek. Jadi jangan berteduh di bawah pohon saat badai."
+    }
+   ]
   },
   {
    "id": "science.moonlight",
@@ -351,7 +467,13 @@
     "science.eclipse"
    ],
    "confidence": 1,
-   "analogy": "cermin kusam yang disorot senter"
+   "analogy": "cermin kusam yang disorot senter",
+   "context": [
+    "malam",
+    "cahaya",
+    "sinar",
+    "langit"
+   ]
   },
   {
    "id": "science.sleep",
@@ -374,7 +496,15 @@
    },
    "related": [],
    "confidence": 1,
-   "analogy": "HP yang belum selesai di-charge"
+   "analogy": "HP yang belum selesai di-charge",
+   "context": [
+    "gue",
+    "gua",
+    "aku",
+    "saya",
+    "badan",
+    "tubuh"
+   ]
   },
   {
    "id": "science.night_sky",
@@ -395,7 +525,11 @@
    },
    "related": [],
    "confidence": 1,
-   "analogy": "lampu di kota yang sangat jauh, cahayanya belum atau tak lagi terlihat"
+   "analogy": "lampu di kota yang sangat jauh, cahayanya belum atau tak lagi terlihat",
+   "context": [
+    "langit",
+    "jadi"
+   ]
   },
   {
    "id": "science.tides",
@@ -418,7 +552,12 @@
     "science.gravity"
    ],
    "confidence": 1,
-   "analogy": "air di ember yang ditarik-tarik pelan"
+   "analogy": "air di ember yang ditarik-tarik pelan",
+   "context": [
+    "bulan",
+    "naik",
+    "turun"
+   ]
   },
   {
    "id": "science.wind",
@@ -440,7 +579,10 @@
    },
    "related": [],
    "confidence": 1,
-   "analogy": "udara keluar dari balon yang dibuka"
+   "analogy": "udara keluar dari balon yang dibuka",
+   "context": [
+    "kencang"
+   ]
   },
   {
    "id": "science.sunset",
@@ -464,7 +606,14 @@
     "science.sky_blue"
    ],
    "confidence": 1,
-   "analogy": "makin panjang jalan, makin banyak penumpang biru turun duluan"
+   "analogy": "makin panjang jalan, makin banyak penumpang biru turun duluan",
+   "context": [
+    "merah",
+    "jingga",
+    "warna",
+    "sore",
+    "matahari"
+   ]
   }
  ]
 }

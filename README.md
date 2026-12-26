@@ -70,6 +70,7 @@ Alternatifnya, gunakan ekstensi server lokal pada editor yang Anda pakai. Projec
 
 ```bash
 node tests/uji.mjs       # logika, tanpa dependensi
+node tests/benchmark.mjs # 65 soal audit + regresi internal
 node tests/browser.mjs   # UI di Chromium, opsional
 ```
 
@@ -201,6 +202,18 @@ skills/knowledge.js        pencarian + penyusun jawaban
 - Follow-up: contoh, analogi, lebih gampang, akibat, lanjut (lewat `related`). Field baru konsep: `analogy`.
 - Atlas 20 konsep; satu pack rusak tidak mematikan pack lain.
 - Batasan: obrolan berbasis pola, bukan pemahaman bahasa. Pertanyaan yang dicatat hanya ada di riwayat sesi.
+
+## v6.7.8 — Cold-Test Stabilization & NLU Hardening
+
+- "skor/nilai" pribadi atau sekolah tidak lagi dianggap hasil pertandingan; ditanggapi oleh `skills/nilai.js`.
+- Persamaan linear diselesaikan secara simbolik dengan pecahan eksak; perintah "cari x:", "tentukan x pada", dan sejenisnya terbaca.
+- Geometri menerima urutan bebas ("persegi sisi 12 cm, luasnya berapa?"); perbandingan harga lebih luwes. Perbandingan berbalik nilai ditolak jujur.
+- Atlas: sinonim dan slang, kata konteks per konsep (`context`), dan jawaban per sudut pertanyaan (`angles`).
+- Ingatan disimpan sebagai subjek, atribut, dan nilai, jadi bisa ditanya dengan kalimat lain.
+- Permintaan analogi tanpa topik yang dikenali ditanya balik, tidak menebak.
+- Sapaan dipanjang-panjangkan ("yuhuuuu") dan penjelasan ("itu cuma sapaan") dikenali (`skills/greeting.js`); kata sembarang tidak lagi dibeo.
+- `node tests/benchmark.mjs`: 65 soal audit (`tests/fixtures/benchmark-65.json`) sebagai `full_pass` / `honest_abstain` / `fail`, plus 39 kasus internal yang dihitung terpisah.
+- Batasan: 65 soal itu sudah dilihat saat perbaikan, jadi skornya bukan ukuran pemahaman kalimat baru. Semua masih berbasis pola.
 
 ## v6.7.7 — Bahasa Lebih Luwes & Jawaban Jujur
 

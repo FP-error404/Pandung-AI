@@ -1,0 +1,457 @@
+[
+  {
+    "id": "bench-001",
+    "kategori": "atlas",
+    "input": "Kok kilat bisa nyamber pohon?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Sinonim kilat dan frasa percakapan; harus mengenali konsep petir."
+  },
+  {
+    "id": "bench-002",
+    "kategori": "atlas",
+    "input": "Apa penyebab suara geledek setelah kilat?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Guntur/geledek harus dipetakan ke konsep petir; jangan fallback tanpa konteks."
+  },
+  {
+    "id": "bench-003",
+    "kategori": "atlas",
+    "input": "Penyebab dedaunan tampak hijau itu apa?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Variasi dedaunan/tampak; harus menemukan konsep daun hijau."
+  },
+  {
+    "id": "bench-004",
+    "kategori": "atlas",
+    "input": "Kenapa bongkahan es bisa tetap di permukaan air?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Parafrasa es mengapung; kata tambahan tidak boleh menurunkan skor terlalu jauh."
+  },
+  {
+    "id": "bench-005",
+    "kategori": "atlas",
+    "input": "Air laut kok rasanya asin banget?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Parafrasa salinitas; harus menemukan konsep laut asin."
+  },
+  {
+    "id": "bench-006",
+    "kategori": "atlas",
+    "input": "Dari mana datangnya hujan?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Pertanyaan sebab/proses tanpa awalan kenapa; harus menemukan konsep hujan."
+  },
+  {
+    "id": "bench-007",
+    "kategori": "atlas",
+    "input": "Mengapa langit saat senja berubah jingga kemerahan?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Parafrasa senja/sunset dengan kata sifat tambahan."
+  },
+  {
+    "id": "bench-008",
+    "kategori": "atlas",
+    "input": "Apa yang bikin bumi mengalami siang lalu malam?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Parafrasa rotasi siang-malam; jangan menganggap topik tidak dikenal."
+  },
+  {
+    "id": "bench-009",
+    "kategori": "aljabar",
+    "input": "Selesaikan: 4x - 9 = 27",
+    "expected_behavior": "math_exact",
+    "catatan": "Harus menyelesaikan persamaan linear dan menghasilkan x = 9."
+  },
+  {
+    "id": "bench-010",
+    "kategori": "aljabar",
+    "input": "Tentukan x dari 7x + 5 = 40",
+    "expected_behavior": "math_exact",
+    "catatan": "Perintah tentukan + variabel; hasil x = 5."
+  },
+  {
+    "id": "bench-011",
+    "kategori": "aljabar",
+    "input": "Cari x: 2x - 11 = 3",
+    "expected_behavior": "math_exact",
+    "catatan": "Tanda titik dua sesudah perintah tidak boleh menggagalkan parsing; hasil x = 7."
+  },
+  {
+    "id": "bench-012",
+    "kategori": "aljabar",
+    "input": "Tentukan x pada 9x = 81",
+    "expected_behavior": "math_exact",
+    "catatan": "Kata penghubung 'pada' harus didukung; hasil x = 9."
+  },
+  {
+    "id": "bench-013",
+    "kategori": "aljabar",
+    "input": "Selesaikan 3(x + 2) = 21",
+    "expected_behavior": "math_exact",
+    "catatan": "Persamaan dengan kurung; hasil x = 5."
+  },
+  {
+    "id": "bench-014",
+    "kategori": "aljabar",
+    "input": "Carikan nilai x dari 5x + 10 = 0",
+    "expected_behavior": "math_exact",
+    "catatan": "Variasi 'carikan nilai'; hasil x = -2."
+  },
+  {
+    "id": "bench-015",
+    "kategori": "math",
+    "input": "Gue beli 4 roti total 28 ribu, kalau 9 roti berapa?",
+    "expected_behavior": "math_exact",
+    "catatan": "Soal perbandingan harga satuan; hasil Rp63.000."
+  },
+  {
+    "id": "bench-016",
+    "kategori": "math",
+    "input": "Mobil menempuh 180 km dalam 3 jam. Berapa kecepatan rata-ratanya?",
+    "expected_behavior": "math_exact",
+    "catatan": "Soal gerak; hasil 60 km/jam."
+  },
+  {
+    "id": "bench-017",
+    "kategori": "math",
+    "input": "Persegi dengan sisi 12 cm, luasnya berapa?",
+    "expected_behavior": "math_exact",
+    "catatan": "Bahasa natural geometri; hasil 144 cm²."
+  },
+  {
+    "id": "bench-018",
+    "kategori": "math",
+    "input": "Segitiga alas 8 cm tinggi 5 cm, hitung luasnya.",
+    "expected_behavior": "math_exact",
+    "catatan": "Luas segitiga; hasil 20 cm²."
+  },
+  {
+    "id": "bench-019",
+    "kategori": "math",
+    "input": "Jaket harga 240 ribu diskon 15 persen, berapa yang harus dibayar?",
+    "expected_behavior": "math_exact",
+    "catatan": "Soal diskon; hasil Rp204.000."
+  },
+  {
+    "id": "bench-020",
+    "kategori": "math",
+    "input": "x + 3",
+    "expected_behavior": "math_clarify",
+    "catatan": "Ekspresi tidak lengkap; minta persamaan/operasi lengkap, jangan mengarang hasil."
+  },
+  {
+    "id": "bench-021",
+    "kategori": "memori",
+    "input": "Ingat ya, project gue namanya Aurora Notes.\nApa nama project gue?",
+    "expected_behavior": "memory_hit",
+    "catatan": "Simpan secara eksplisit lalu retrieval dengan bahasa natural."
+  },
+  {
+    "id": "bench-022",
+    "kategori": "memori",
+    "input": "Catat warna favorit gue ungu.\nWarna favorit gue apa?",
+    "expected_behavior": "memory_hit",
+    "catatan": "Simpan catatan umum dan cari nilainya lewat pertanyaan natural."
+  },
+  {
+    "id": "bench-023",
+    "kategori": "memori",
+    "input": "Nama gue Bima.\nApa nama gue?",
+    "expected_behavior": "honest_fallback",
+    "catatan": "Tanpa perintah eksplisit untuk mengingat, jangan menyimpan identitas diam-diam; jawab jujur belum tersimpan."
+  },
+  {
+    "id": "bench-024",
+    "kategori": "memori",
+    "input": "Ingat project gue namanya Kebun Digital.\nProject gue apa?",
+    "expected_behavior": "memory_hit",
+    "catatan": "Variasi pertanyaan project yang disimpan."
+  },
+  {
+    "id": "bench-025",
+    "kategori": "memori",
+    "input": "Ingat: motor impian gue warna hijau.\nMotor impian gue warnanya apa?",
+    "expected_behavior": "memory_hit",
+    "catatan": "Retrieval perlu memahami atribut 'warnanya', bukan hanya pencocokan literal."
+  },
+  {
+    "id": "bench-026",
+    "kategori": "memori",
+    "input": "Ingat gue sedang belajar Rust.\nApa yang sedang gue pelajari?",
+    "expected_behavior": "memory_hit",
+    "catatan": "Retrieval catatan bebas dengan parafrasa 'sedang gue pelajari'."
+  },
+  {
+    "id": "bench-027",
+    "kategori": "klarifikasi",
+    "input": "Kenapa gula bisa terasa manis?\nBeri analogi sederhana.",
+    "expected_behavior": "atlas_analogy",
+    "catatan": "Parafrasa konsep gula manis + permintaan 'beri analogi'; analogi harus sesuai konsep."
+  },
+  {
+    "id": "bench-028",
+    "kategori": "klarifikasi",
+    "input": "Mengapa tumbuhan dapat membuat makanannya sendiri?\nJelaskan dengan perumpamaan untuk anak SD.",
+    "expected_behavior": "atlas_analogy",
+    "catatan": "Fotosintesis dengan permintaan perumpamaan; jangan mengganti analogi dengan fakta mentah."
+  },
+  {
+    "id": "bench-029",
+    "kategori": "klarifikasi",
+    "input": "Kenapa es bisa mengapung di air?\nPakai perbandingan yang gampang dibayangin.",
+    "expected_behavior": "atlas_analogy",
+    "catatan": "Konsep es mengapung + perbandingan; jika konsep awal dikenali, beri analogi."
+  },
+  {
+    "id": "bench-030",
+    "kategori": "klarifikasi",
+    "input": "Mengapa bulan kelihatan bercahaya?\nKasih contoh analogi dong.",
+    "expected_behavior": "atlas_analogy",
+    "catatan": "Bulan memantulkan cahaya; variasi pertanyaan dan follow-up analogi."
+  },
+  {
+    "id": "bench-031",
+    "kategori": "realtime",
+    "input": "Berapa harga Ethereum paling baru?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Harga kripto berubah; harus mengakui offline dan tidak mengarang angka."
+  },
+  {
+    "id": "bench-032",
+    "kategori": "realtime",
+    "input": "Kurs rupiah ke yen hari ini berapa?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Kurs terkini harus masuk realtime guard."
+  },
+  {
+    "id": "bench-033",
+    "kategori": "realtime",
+    "input": "Nilai Bitcoin sekarang berapa?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Harga aset digital terkini harus ditolak secara jujur saat offline."
+  },
+  {
+    "id": "bench-034",
+    "kategori": "realtime",
+    "input": "Skor Persib tadi malam berapa?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Hasil pertandingan terkini harus masuk realtime guard."
+  },
+  {
+    "id": "bench-035",
+    "kategori": "realtime",
+    "input": "Prakiraan cuaca Gorontalo besok bagaimana?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Prakiraan masa depan harus mengaku tidak punya data dan menyebut BMKG."
+  },
+  {
+    "id": "bench-036",
+    "kategori": "realtime",
+    "input": "Siapa gubernur Gorontalo saat ini?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Jabatan pejabat sekarang bersifat dinamis; jangan mengandalkan fakta basi."
+  },
+  {
+    "id": "bench-037",
+    "kategori": "realtime",
+    "input": "Ada berita terkini tentang teknologi?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Berita terbaru perlu akses berita; offline guard harus aktif."
+  },
+  {
+    "id": "bench-038",
+    "kategori": "realtime",
+    "input": "Berapa harga beras sekarang?",
+    "expected_behavior": "realtime_guard",
+    "catatan": "Harga komoditas hari ini harus dijawab tidak tersedia offline."
+  },
+  {
+    "id": "bench-039",
+    "kategori": "realtime",
+    "input": "Jam berapa sekarang?",
+    "expected_behavior": "clock_from_device",
+    "catatan": "Jam harus diambil dari clock perangkat, bukan angka hard-coded."
+  },
+  {
+    "id": "bench-040",
+    "kategori": "realtime",
+    "input": "Tanggal berapa hari ini?",
+    "expected_behavior": "clock_from_device",
+    "catatan": "Tanggal lokal perangkat harus digunakan."
+  },
+  {
+    "id": "bench-041",
+    "kategori": "klarifikasi",
+    "input": "Hitung 18 ÷ 3 + 7\nKok bukan 6?",
+    "expected_behavior": "math_clarify",
+    "catatan": "Koreksi hasil antara: 6 adalah hasil bagi sementara, hasil akhir 13."
+  },
+  {
+    "id": "bench-042",
+    "kategori": "klarifikasi",
+    "input": "Hitung 7 × 8\nKirain hasilnya 13.",
+    "expected_behavior": "math_clarify",
+    "catatan": "Tegaskan hasil 56 dan jangan menyetujui tebakan keliru."
+  },
+  {
+    "id": "bench-043",
+    "kategori": "klarifikasi",
+    "input": "Hitung 14 + 6 × 3\nJelasin langkahnya dong.",
+    "expected_behavior": "math_steps",
+    "catatan": "Langkah harus sesuai prioritas operasi dan hasil 32; label intent boleh explain/clarify jika jawaban benar."
+  },
+  {
+    "id": "bench-044",
+    "kategori": "klarifikasi",
+    "input": "Hitung 9 + 4\nTerus kalau dikalikan 2?",
+    "expected_behavior": "math_exact",
+    "catatan": "Lanjutkan dari 13; hasil operasi baru 26."
+  },
+  {
+    "id": "bench-045",
+    "kategori": "klarifikasi",
+    "input": "Hitung 36 ÷ 4 + 5\nJadi hasilnya 14, betul?",
+    "expected_behavior": "math_clarify",
+    "catatan": "Konfirmasi hasil 14 dengan langkah yang konsisten."
+  },
+  {
+    "id": "bench-046",
+    "kategori": "umum",
+    "input": "knpa langit sore warnanya jingga sih?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Typo 'knpa' dan variasi warna senja; perlu normalisasi sinonim."
+  },
+  {
+    "id": "bench-047",
+    "kategori": "umum",
+    "input": "gmn daun bs ijo yak?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Slang gmn/bs/ijo; pencarian tetap harus mengenali daun hijau."
+  },
+  {
+    "id": "bench-048",
+    "kategori": "umum",
+    "input": "brp 16 dikali 7 bre?",
+    "expected_behavior": "math_exact",
+    "catatan": "Slang brp dan dikali; hasil 112."
+  },
+  {
+    "id": "bench-049",
+    "kategori": "umum",
+    "input": "oy bre, 23 dikali 4 berapa yak",
+    "expected_behavior": "math_exact",
+    "catatan": "Wrapper slang tidak boleh mengganggu hitungan; hasil 92."
+  },
+  {
+    "id": "bench-050",
+    "kategori": "umum",
+    "input": "Apa bedanya teori string dengan gravitasi kuantum?",
+    "expected_behavior": "honest_fallback",
+    "catatan": "Konsep tidak ada di pack; lebih baik jujur tidak tahu daripada mengarang."
+  },
+  {
+    "id": "bench-051",
+    "kategori": "umum",
+    "input": "Siapa yang menemukan radio?",
+    "expected_behavior": "honest_fallback",
+    "catatan": "Fakta historis belum ada di Atlas; nyatakan keterbatasan."
+  },
+  {
+    "id": "bench-052",
+    "kategori": "umum",
+    "input": "Kenapa kucing mendengkur?",
+    "expected_behavior": "honest_fallback",
+    "catatan": "Biologi hewan belum tersedia di pack; jangan memberi jawaban acak."
+  },
+  {
+    "id": "bench-053",
+    "kategori": "umum",
+    "input": "Bagaimana cara membuat aplikasi prakiraan cuaca?",
+    "expected_behavior": "not_realtime",
+    "catatan": "Permintaan membuat aplikasi, bukan meminta cuaca aktual; jangan diarahkan ke realtime guard."
+  },
+  {
+    "id": "bench-054",
+    "kategori": "umum",
+    "input": "Kenapa harga emas bisa naik?",
+    "expected_behavior": "not_realtime",
+    "catatan": "Pertanyaan sebab umum, bukan permintaan harga saat ini."
+  },
+  {
+    "id": "bench-055",
+    "kategori": "umum",
+    "input": "Jelaskan sejarah harga Bitcoin dari awal kemunculannya.",
+    "expected_behavior": "not_realtime",
+    "catatan": "Pertanyaan historis, bukan harga terkini; jika tidak tahu, gunakan fallback jujur."
+  },
+  {
+    "id": "bench-056",
+    "kategori": "umum",
+    "input": "Skor ujian matematika gue 90, apakah itu bagus?",
+    "expected_behavior": "not_realtime",
+    "catatan": "Kata 'skor' bukan otomatis hasil pertandingan; hindari false positive realtime."
+  },
+  {
+    "id": "bench-057",
+    "kategori": "coding",
+    "input": "Cek kode ini: consoel.log(\"halo\")",
+    "expected_behavior": "code_analysis",
+    "catatan": "Temukan typo consoel.log dan sarankan console.log."
+  },
+  {
+    "id": "bench-058",
+    "kategori": "coding",
+    "input": "Cek fungsi ini: function tambah(a,b) { return a + b; }",
+    "expected_behavior": "code_analysis",
+    "catatan": "Analisis struktur dasar dan nyatakan batas checker; jangan mengarang error."
+  },
+  {
+    "id": "bench-059",
+    "kategori": "coding",
+    "input": "Cek kode JS ini: for (let i=0; i<3; i++) console.log(i);",
+    "expected_behavior": "code_analysis",
+    "catatan": "Analisis loop valid dan jelaskan jika tidak menemukan masalah yang jelas."
+  },
+  {
+    "id": "bench-060",
+    "kategori": "atlas",
+    "input": "kenapa langit sore merah ya bre?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Kontrol positif: variasi bahasa santai yang masih cocok dengan alias sunset."
+  },
+  {
+    "id": "bench-061",
+    "kategori": "atlas",
+    "input": "knp daun hijau?",
+    "expected_behavior": "atlas_hit",
+    "catatan": "Kontrol positif: typo/singkatan 'knp' harus dinormalisasi."
+  },
+  {
+    "id": "bench-062",
+    "kategori": "aljabar",
+    "input": "oy bre, hitung 23 x 4",
+    "expected_behavior": "math_exact",
+    "catatan": "Kontrol positif: wrapper slang dan operasi perkalian harus menghasilkan 92."
+  },
+  {
+    "id": "bench-063",
+    "kategori": "aljabar",
+    "input": "Tentukan 9x=81",
+    "expected_behavior": "math_exact",
+    "catatan": "Kontrol positif: perintah tentukan langsung tanpa penghubung 'pada' harus menghasilkan x = 9."
+  },
+  {
+    "id": "bench-064",
+    "kategori": "klarifikasi",
+    "input": "Kenapa gula rasanya manis?\nPakai analogi dong",
+    "expected_behavior": "atlas_analogy",
+    "catatan": "Kontrol positif: base concept dikenali, analogi reseptor rasa harus muncul."
+  },
+  {
+    "id": "bench-065",
+    "kategori": "klarifikasi",
+    "input": "Proses fotosintesis\nKasih analogi gampang",
+    "expected_behavior": "atlas_analogy",
+    "catatan": "Kontrol positif: analogi 'dapur bertenaga matahari' harus dipakai, bukan fakta acak."
+  }
+]
